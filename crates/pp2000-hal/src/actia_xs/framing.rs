@@ -318,21 +318,13 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
         transport.bulk_out(&poll_req, rem).await?;
         let rem = remaining()?;
         let reply = transport.bulk_in(64, rem).await?;
-        if reply.len() < 4 || (reply[0] != OPCODE_POLL_REPLY && reply[0] != BYTE_ACK) {
-            return Err(HalError::Protocol(format!(
-                "unexpected Phase 2 poll reply: {:02X?}",
-                reply
-            )));
+        // Poll reply format: [0x42, dev_type, len, status, ...] or [0x06, 0x42, dev_type, len, status, ...].
+        // Any other ACK/busy reply (e.g. [0x06, ...]) means the VCI is still executing the command
+        // (such as a 2.5s K-Line 5-baud slow init) — keep polling until 0x42 with status 0x00!
+        if reply.len() >= 4 && reply[0] == OPCODE_POLL_REPLY && reply[3] == 0x00 {
+            break;
         }
-        // Poll reply format: [0x42, dev_type, len, status, ...] or [0x06, 0x42, ...]
-        let status_byte = if reply[0] == OPCODE_POLL_REPLY {
-            reply[3]
-        } else if reply.len() >= 5 && reply[1] == OPCODE_POLL_REPLY {
-            reply[4]
-        } else {
-            0x00
-        };
-        if status_byte == 0x00 {
+        if reply.len() >= 5 && reply[0] == BYTE_ACK && reply[1] == OPCODE_POLL_REPLY && reply[4] == 0x00 {
             break;
         }
         if !poll_interval.is_zero() {
