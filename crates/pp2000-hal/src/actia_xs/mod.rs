@@ -46,6 +46,7 @@ pub struct ActiaXsChannel<T: ActiaBulkTransport> {
     capabilities: AdapterCapabilities,
     active_channel: Option<u8>,
     active_bus: Option<BusConfig>,
+    engaged_can_pins: Option<crate::traits::CanPinPair>,
     kline_addrs: Option<(u8, u8)>,
 }
 
@@ -76,6 +77,7 @@ impl<T: ActiaBulkTransport> ActiaXsChannel<T> {
             },
             active_channel: None,
             active_bus: None,
+            engaged_can_pins: None,
             kline_addrs: None,
         };
 
@@ -144,11 +146,19 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 extended_id,
                 pad_frames,
             } => {
-                // 1. Engage CAN bus relays (`SUPER.PC` 0x40: C02=6/14, C01=3/8).
-                // Ignore non-fatal status on mocks/older firmware.
-                let _ = self
-                    .send_super_pc(&super_pc::cmd_can_bus_ctrl(*pins, true))
-                    .await;
+                // 1. Only toggle CAN bus relays (`SUPER.PC` 0x40) when the pin pair actually changes,
+                // avoiding rapid mechanical relay clacking between consecutive ECUs on the same bus.
+                if self.engaged_can_pins != Some(*pins) {
+                    if let Some(old_pins) = self.engaged_can_pins.take() {
+                        let _ = self
+                            .send_super_pc(&super_pc::cmd_can_bus_ctrl(old_pins, false))
+                            .await;
+                    }
+                    let _ = self
+                        .send_super_pc(&super_pc::cmd_can_bus_ctrl(*pins, true))
+                        .await;
+                    self.engaged_can_pins = Some(*pins);
+                }
 
                 // 2. Load 28-byte ASCII config descriptor (`SUPER.PC` 0x05 — configures pin mux & baud).
                 let cfg_68k =
@@ -175,6 +185,12 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 source_addr,
                 ..
             } => {
+                // Release CAN relays once if switching from CAN to K-Line.
+                if let Some(old_pins) = self.engaged_can_pins.take() {
+                    let _ = self
+                        .send_super_pc(&super_pc::cmd_can_bus_ctrl(old_pins, false))
+                        .await;
+                }
                 // 1. Load 28-byte K-Line config descriptor (`SUPER.PC` 0x05 — automatically routes K/L relays).
                 let cfg_68k =
                     super_pc::build_68k_config_kline_with_pin(super_pc::CHANNEL_KLINE, *pin, "K1");
@@ -335,11 +351,8 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
     }
 
     async fn close_bus(&mut self) -> Result<(), HalError> {
-        if let Some(BusConfig::CanIsoTp { pins, .. }) = self.active_bus {
-            let _ = self
-                .send_super_pc(&super_pc::cmd_can_bus_ctrl(pins, false))
-                .await;
-        }
+        // Keep `engaged_can_pins` latched across consecutive ECUs on the same bus
+        // so the mechanical relays do not clack off/on for every ECU.
         self.active_channel = None;
         self.active_bus = None;
         Ok(())
@@ -671,6 +684,7 @@ mod tests {
                 (0x00, 0x05), // load CAN .68K config
                 (0x00, 0x16), // load CAN .pro TLV
                 (0xFF, 0x01), // CAN ECU transceive
+                (0x00, 0x40), // release CAN relays once when switching to K-Line
                 (0x00, 0x05), // load K-Line .68K config (auto-routes pin 11)
                 (0x00, 0x04), // load K-Line .68K protocol table
                 (0xDD, 0x01), // K-Line Fast Init / 5-baud init

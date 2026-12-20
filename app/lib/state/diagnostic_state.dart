@@ -1391,7 +1391,9 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
 
     final adapter = _ref.read(activeAdapterProvider);
     if (adapter != null && adapter.transport != AdapterTransport.mock) {
-      final rustIds = _rustCatalogIdsForUiEcu(ecuId);
+      final activeVehicle = _ref.read(activeGarageVehicleProvider);
+      final isKlineCar = _isKlineVehicle(activeVehicle);
+      final rustIds = _rustCatalogIdsForUiEcu(ecuId, preferKline: isKlineCar);
       List<dynamic>? foundDtcs;
       String? lastErr;
       for (final rid in rustIds) {
@@ -1450,12 +1452,37 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
     ];
   }
 
-  static List<String> _rustCatalogIdsForUiEcu(String uiId) => switch (uiId) {
-        'EDC16C34' => const ['ECM_UDS', 'ECM_KWP', 'ECM_KLINE'],
-        'BSI2004' => const ['BSI', 'BSI_KLINE'],
-        'ESP81' => const ['ABS_CAN2004', 'ABS_CAN2010', 'ABS_KLINE'],
-        'RBG_AUTOLIV' => const ['AIRBAG', 'AIRBAG_KLINE'],
-        'BVA_AM6' => const ['TCM', 'BVA_KLINE'],
+  static bool _isKlineVehicle(GarageVehicle v) {
+    final arch = v.architecture.toLowerCase();
+    final model = v.model.toLowerCase();
+    return arch.contains('k-line') ||
+        arch.contains('van') ||
+        model.contains('206') ||
+        model.contains('106') ||
+        model.contains('306') ||
+        model.contains('406');
+  }
+
+  static List<String> _rustCatalogIdsForUiEcu(
+    String uiId, {
+    bool preferKline = false,
+  }) =>
+      switch (uiId) {
+        'EDC16C34' => preferKline
+            ? const ['ECM_KLINE']
+            : const ['ECM_UDS', 'ECM_KWP', 'ECM_KLINE'],
+        'BSI2004' => preferKline
+            ? const ['BSI_KLINE']
+            : const ['BSI', 'BSI_KLINE'],
+        'ESP81' => preferKline
+            ? const ['ABS_KLINE']
+            : const ['ABS_CAN2004', 'ABS_CAN2010', 'ABS_KLINE'],
+        'RBG_AUTOLIV' => preferKline
+            ? const ['AIRBAG_KLINE']
+            : const ['AIRBAG', 'AIRBAG_KLINE'],
+        'BVA_AM6' => preferKline
+            ? const ['BVA_KLINE']
+            : const ['TCM', 'BVA_KLINE'],
         'DAE_GEP' => const ['DAE'],
         'CLIM_REG' => const ['CLIM'],
         'COMBINE' => const ['COMBINE'],
@@ -1522,7 +1549,12 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
         for (final e in state) e.copyWith(status: EcuScanStatus.scanning),
       ];
       _ref.read(busActivityProvider.notifier).pulseTx();
-      final res = await RustFfiBridge.callAsync('run_global_test_json');
+      final activeVehicle = _ref.read(activeGarageVehicleProvider);
+      final busMode = _isKlineVehicle(activeVehicle) ? 'kline' : 'auto';
+      final res = await RustFfiBridge.callAsync(
+        'run_global_test_json',
+        {'bus_mode': busMode},
+      );
       if (res != null) {
         if (!mounted) return;
         _ref.read(busActivityProvider.notifier).pulseRx();

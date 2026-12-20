@@ -99,10 +99,20 @@ pub struct GlobalTestBundle {
 
 /// Run a full PSA Global Test and return `{ results, report }` serialized as JSON.
 pub fn run_global_test_json() -> Result<String, String> {
+    run_global_test_with_mode_json(None)
+}
+
+/// Run a PSA Global Test filtered by `bus_mode` (`"kline"`, `"can"`, or `None` for auto).
+pub fn run_global_test_with_mode_json(bus_mode: Option<String>) -> Result<String, String> {
     let st = state();
+    let targets = match bus_mode.as_deref().map(|s| s.to_ascii_lowercase()).as_deref() {
+        Some("kline") => Some(pp2000_proto::psa_catalog::psa_kline_catalog()),
+        Some("can") => Some(pp2000_proto::psa_catalog::psa_can_catalog()),
+        _ => None,
+    };
     let (results, report) = st
         .runtime
-        .block_on(st.coordinator.run_global_test(None))
+        .block_on(st.coordinator.run_global_test(targets))
         .map_err(|e| e.to_string())?;
     serde_json::to_string(&GlobalTestBundle { results, report }).map_err(|e| e.to_string())
 }

@@ -128,7 +128,13 @@ fn dispatch_json(method: &str, args_json: &str) -> Result<Value, String> {
             let a: Args = parse_args(args)?;
             to_val(api::decode_dam_code(a.input)?)
         }
-        "run_global_test_json" => parse_json_str(&api::run_global_test_json()?),
+        "run_global_test_json" => {
+            let bus_mode = args
+                .get("bus_mode")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string());
+            parse_json_str(&api::run_global_test_with_mode_json(bus_mode)?)
+        }
         "read_dtcs_json" => {
             #[derive(Deserialize)]
             struct Args {
