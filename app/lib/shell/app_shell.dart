@@ -8,10 +8,11 @@ import '../features/dpf_center/dpf_command_center.dart';
 import '../features/ecu_workspace/ecu_workspace_screen.dart';
 import '../features/garage/garage_screen.dart';
 import '../features/global_test/global_test_screen.dart';
-import '../models/diagnostic_models.dart';
 import '../state/diagnostic_state.dart';
 import '../theme/workshop_theme.dart';
 
+/// Clean, full-width drill-down shell inspired by DiagBox / PP2000:
+/// Garage -> Vehicle Computers -> ECU Workspace (no permanent left sidebar).
 class AppShell extends ConsumerStatefulWidget {
   const AppShell({super.key});
 
@@ -22,53 +23,14 @@ class AppShell extends ConsumerStatefulWidget {
 class _AppShellState extends ConsumerState<AppShell> {
   double _busDrawerHeight = 220;
 
-  static const _navItems = [
-    (
-      dest: AppDestination.garage,
-      label: 'Garage',
-      icon: Icons.directions_car_outlined,
-      activeIcon: Icons.directions_car_rounded,
-    ),
-    (
-      dest: AppDestination.globalTest,
-      label: 'Global Test',
-      icon: Icons.radar_outlined,
-      activeIcon: Icons.radar_rounded,
-    ),
-    (
-      dest: AppDestination.ecuWorkspace,
-      label: 'ECU',
-      icon: Icons.memory_outlined,
-      activeIcon: Icons.memory_rounded,
-    ),
-    (
-      dest: AppDestination.dpfCenter,
-      label: 'DPF',
-      icon: Icons.local_fire_department_outlined,
-      activeIcon: Icons.local_fire_department_rounded,
-    ),
-    (
-      dest: AppDestination.aiCopilot,
-      label: 'AI',
-      icon: Icons.auto_awesome_outlined,
-      activeIcon: Icons.auto_awesome_rounded,
-    ),
-    (
-      dest: AppDestination.adapterHub,
-      label: 'Adapters',
-      icon: Icons.usb_outlined,
-      activeIcon: Icons.usb_rounded,
-    ),
-  ];
-
   Widget _buildActiveScreen(AppDestination destination) {
     return switch (destination) {
+      AppDestination.adapterHub => const AdapterHubScreen(),
       AppDestination.garage => const GarageScreen(),
       AppDestination.globalTest => const GlobalTestScreen(),
       AppDestination.ecuWorkspace => const EcuWorkspaceScreen(),
       AppDestination.dpfCenter => const DpfCommandCenterScreen(),
       AppDestination.aiCopilot => const AiCopilotScreen(),
-      AppDestination.adapterHub => const AdapterHubScreen(),
     };
   }
 
@@ -82,7 +44,7 @@ class _AppShellState extends ConsumerState<AppShell> {
         borderRadius: BorderRadius.vertical(top: Radius.circular(14)),
       ),
       builder: (_) => DraggableScrollableSheet(
-        initialChildSize: 0.62,
+        initialChildSize: 0.6,
         minChildSize: 0.35,
         maxChildSize: 0.9,
         expand: false,
@@ -96,96 +58,17 @@ class _AppShellState extends ConsumerState<AppShell> {
     final c = context.workshopColors;
     final destination = ref.watch(activeDestinationProvider);
     final busOpen = ref.watch(busMonitorOpenProvider);
-    final selectedIndex = _navItems.indexWhere((i) => i.dest == destination);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isDesktop = constraints.maxWidth >= 960;
+        final isCompact = constraints.maxWidth < 720;
 
         void handleBusToggle() {
-          if (!isDesktop) {
+          if (isCompact) {
             _openMobileBusSheet(context);
           } else {
             ref.read(busMonitorOpenProvider.notifier).state = !busOpen;
           }
-        }
-
-        final mainCanvas = SizedBox.expand(
-          child: Align(
-            alignment: Alignment.topCenter,
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 1120),
-              child: SizedBox.expand(
-                child: _buildActiveScreen(destination),
-              ),
-            ),
-          ),
-        );
-
-        if (isDesktop) {
-          return Scaffold(
-            backgroundColor: c.surfaceBase,
-            body: SafeArea(
-              child: Row(
-                children: [
-                  _DesktopSidebar(
-                    items: _navItems,
-                    activeDestination: destination,
-                    busOpen: busOpen,
-                    onSelectDestination: (dest) {
-                      ref.read(activeDestinationProvider.notifier).state = dest;
-                    },
-                    onToggleBus: handleBusToggle,
-                  ),
-                  VerticalDivider(width: 1, color: c.borderSubtle),
-                  Expanded(
-                    child: Column(
-                      children: [
-                        Expanded(child: mainCanvas),
-                        if (busOpen) ...[
-                          GestureDetector(
-                            behavior: HitTestBehavior.opaque,
-                            onVerticalDragUpdate: (details) {
-                              setState(() {
-                                _busDrawerHeight =
-                                    (_busDrawerHeight - details.delta.dy)
-                                        .clamp(140.0, 440.0);
-                              });
-                            },
-                            child: MouseRegion(
-                              cursor: SystemMouseCursors.resizeRow,
-                              child: Container(
-                                height: 7,
-                                decoration: BoxDecoration(
-                                  color: c.surfaceCard,
-                                  border: Border(
-                                    top: BorderSide(color: c.borderSubtle),
-                                  ),
-                                ),
-                                alignment: Alignment.center,
-                                child: Container(
-                                  width: 36,
-                                  height: 2,
-                                  decoration: BoxDecoration(
-                                    color: c.borderActive,
-                                    borderRadius: BorderRadius.circular(1),
-                                  ),
-                                ),
-                              ),
-                            ),
-                          ),
-                          SizedBox(
-                            height: _busDrawerHeight,
-                            child: const BusMonitorDrawer(),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          );
         }
 
         return Scaffold(
@@ -193,32 +76,65 @@ class _AppShellState extends ConsumerState<AppShell> {
           body: SafeArea(
             child: Column(
               children: [
-                _MobileTopBar(
+                _TopDrilldownBar(
+                  destination: destination,
+                  compact: isCompact,
                   busOpen: busOpen,
                   onToggleBus: handleBusToggle,
                 ),
                 Divider(height: 1, color: c.borderSubtle),
-                Expanded(child: mainCanvas),
-              ],
-            ),
-          ),
-          bottomNavigationBar: Container(
-            decoration: BoxDecoration(
-              border: Border(top: BorderSide(color: c.borderSubtle)),
-            ),
-            child: NavigationBar(
-              selectedIndex: selectedIndex < 0 ? 0 : selectedIndex,
-              onDestinationSelected: (idx) {
-                ref.read(activeDestinationProvider.notifier).state =
-                    _navItems[idx].dest;
-              },
-              destinations: [
-                for (final item in _navItems)
-                  NavigationDestination(
-                    icon: Icon(item.icon),
-                    selectedIcon: Icon(item.activeIcon),
-                    label: item.label,
+                Expanded(
+                  child: Column(
+                    children: [
+                      Expanded(
+                        child: Center(
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 1200),
+                            child: _buildActiveScreen(destination),
+                          ),
+                        ),
+                      ),
+                      if (!isCompact && busOpen) ...[
+                        MouseRegion(
+                          cursor: SystemMouseCursors.resizeRow,
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onVerticalDragUpdate: (details) {
+                              setState(() {
+                                _busDrawerHeight =
+                                    (_busDrawerHeight - details.delta.dy)
+                                        .clamp(150.0, 420.0);
+                              });
+                            },
+                            child: Container(
+                              height: 6,
+                              decoration: BoxDecoration(
+                                color: c.surfaceCard,
+                                border: Border(
+                                  top: BorderSide(color: c.borderSubtle),
+                                ),
+                              ),
+                              child: Center(
+                                child: Container(
+                                  width: 32,
+                                  height: 2,
+                                  decoration: BoxDecoration(
+                                    color: c.borderSubtle,
+                                    borderRadius: BorderRadius.circular(1),
+                                  ),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ),
+                        SizedBox(
+                          height: _busDrawerHeight,
+                          child: const BusMonitorDrawer(),
+                        ),
+                      ],
+                    ],
                   ),
+                ),
               ],
             ),
           ),
@@ -228,333 +144,149 @@ class _AppShellState extends ConsumerState<AppShell> {
   }
 }
 
-typedef _NavItem = ({
-  AppDestination dest,
-  String label,
-  IconData icon,
-  IconData activeIcon,
-});
-
-// ---------------------------------------------------------------------------
-// Slim 216px Desktop Sidebar
-// ---------------------------------------------------------------------------
-
-class _DesktopSidebar extends ConsumerWidget {
-  final List<_NavItem> items;
-  final AppDestination activeDestination;
+class _TopDrilldownBar extends ConsumerWidget {
+  final AppDestination destination;
+  final bool compact;
   final bool busOpen;
-  final ValueChanged<AppDestination> onSelectDestination;
   final VoidCallback onToggleBus;
 
-  const _DesktopSidebar({
-    required this.items,
-    required this.activeDestination,
+  const _TopDrilldownBar({
+    required this.destination,
+    required this.compact,
     required this.busOpen,
-    required this.onSelectDestination,
     required this.onToggleBus,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.workshopColors;
-    final isDark = Theme.of(context).brightness == Brightness.dark;
-    final sidebarBg = isDark ? const Color(0xFF12151A) : c.surfaceCard;
-    final isFakeData = ref.watch(fakeDataModeProvider);
     final adapter = ref.watch(activeAdapterProvider);
-    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
+    final voltageAsync = ref.watch(batteryVoltageProvider);
+    final voltage = voltageAsync.valueOrNull;
+    final fakeData = ref.watch(fakeDataModeProvider);
+    final vehicle = ref.watch(activeGarageVehicleProvider);
+    final selectedEcu = ref.watch(selectedEcuProvider);
     final themeMode = ref.watch(themeModeProvider);
+    final isDark = themeMode == ThemeMode.dark;
 
-    final statusDotColor = adapter == null
+    final hasAdapter = adapter != null;
+    final vColor = voltage == null
         ? c.statusMuted
-        : adapter.isCheapElmClone
+        : voltage < 11.8
             ? c.statusFault
-            : c.statusOk;
-    final adapterShortName = _shortAdapterName(adapter);
-    final voltageColor = voltage < 11.8
-        ? c.statusFault
-        : voltage < 12.2
-            ? c.statusWarn
-            : c.textSecondary;
+            : voltage < 12.2
+                ? c.statusWarn
+                : c.textSecondary;
+
+    void go(AppDestination d) {
+      ref.read(activeDestinationProvider.notifier).state = d;
+    }
 
     return Container(
-      width: 216,
-      color: sidebarBg,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+      height: 50,
+      color: c.surfaceCard,
+      padding: EdgeInsets.symmetric(horizontal: compact ? 12 : 20),
+      child: Row(
         children: [
-          // Top Wordmark
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 18, 14, 14),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  'COCK2000',
-                  style: monoStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.5,
-                    color: c.textPrimary,
-                  ),
-                ),
-                if (isFakeData) ...[
-                  const SizedBox(height: 3),
+          // Brand / Home (Garage)
+          InkWell(
+            borderRadius: BorderRadius.circular(6),
+            onTap: () => go(AppDestination.garage),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
                   Text(
-                    'FAKE DATA',
+                    'COCK2000',
                     style: monoStyle(
-                      fontSize: 9.5,
-                      fontWeight: FontWeight.w600,
-                      letterSpacing: 0.5,
-                      color: c.statusWarn,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w700,
+                      color: c.textPrimary,
                     ),
                   ),
-                ],
-              ],
-            ),
-          ),
-
-          // Navigation Items
-          Expanded(
-            child: ListView(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-              children: [
-                for (final item in items)
-                  _SidebarNavRow(
-                    item: item,
-                    selected: item.dest == activeDestination,
-                    onTap: () => onSelectDestination(item.dest),
-                  ),
-              ],
-            ),
-          ),
-
-          // Quiet Status Footer
-          Divider(height: 1, color: c.borderSubtle),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 10, 8, 12),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                InkWell(
-                  borderRadius: BorderRadius.circular(6),
-                  onTap: () => onSelectDestination(AppDestination.adapterHub),
-                  child: Padding(
-                    padding:
-                        const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
-                    child: Row(
-                      children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            color: statusDotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        const SizedBox(width: 8),
-                        Expanded(
-                          child: Text(
-                            adapterShortName,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: Theme.of(context)
-                                .textTheme
-                                .bodySmall
-                                ?.copyWith(
-                                  fontSize: 12,
-                                  color: adapter == null
-                                      ? c.statusMuted
-                                      : c.textSecondary,
-                                ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 4),
-                Row(
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(left: 4),
-                      child: Tooltip(
-                        message: 'Battery voltage (+BAT)',
-                        child: Text(
-                          '${voltage.toStringAsFixed(1)} V',
-                          style: monoStyle(
-                            fontSize: 12,
-                            fontWeight: FontWeight.w500,
-                            color: voltageColor,
-                          ),
-                        ),
-                      ),
-                    ),
-                    const Spacer(),
-                    IconButton(
-                      tooltip: 'Bus Monitor',
-                      visualDensity: VisualDensity.compact,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
-                      padding: EdgeInsets.zero,
-                      onPressed: onToggleBus,
-                      icon: Icon(
-                        Icons.terminal_rounded,
-                        size: 17,
-                        color: busOpen ? c.accentCobalt : c.statusMuted,
-                      ),
-                    ),
-                    IconButton(
-                      tooltip: themeMode == ThemeMode.dark
-                          ? 'Switch to Daylight mode'
-                          : 'Switch to Dark mode',
-                      visualDensity: VisualDensity.compact,
-                      constraints:
-                          const BoxConstraints(minWidth: 32, minHeight: 32),
-                      padding: EdgeInsets.zero,
-                      onPressed: () {
-                        ref.read(themeModeProvider.notifier).state =
-                            themeMode == ThemeMode.dark
-                                ? ThemeMode.light
-                                : ThemeMode.dark;
-                      },
-                      icon: Icon(
-                        themeMode == ThemeMode.dark
-                            ? Icons.light_mode_outlined
-                            : Icons.dark_mode_outlined,
-                        size: 17,
-                        color: c.statusMuted,
+                  if (fakeData) ...[
+                    const SizedBox(width: 8),
+                    Text(
+                      'FAKE DATA',
+                      style: monoStyle(
+                        fontSize: 10,
+                        fontWeight: FontWeight.w600,
+                        color: c.statusWarn,
                       ),
                     ),
                   ],
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _SidebarNavRow extends StatelessWidget {
-  final _NavItem item;
-  final bool selected;
-  final VoidCallback onTap;
-
-  const _SidebarNavRow({
-    required this.item,
-    required this.selected,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.workshopColors;
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 2),
-      child: Material(
-        color: selected ? c.surfaceInset : Colors.transparent,
-        borderRadius: BorderRadius.circular(8),
-        child: InkWell(
-          borderRadius: BorderRadius.circular(8),
-          onTap: onTap,
-          child: Padding(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
-            child: Row(
-              children: [
-                Icon(
-                  selected ? item.activeIcon : item.icon,
-                  size: 18,
-                  color: selected ? c.accentCobalt : c.textSecondary,
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    item.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: TextStyle(
-                      fontFamily: 'Inter',
-                      fontSize: 13.5,
-                      fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-                      color: selected ? c.textPrimary : c.textSecondary,
-                    ),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// Minimal 48px Mobile Top Bar (< 960px)
-// ---------------------------------------------------------------------------
-
-class _MobileTopBar extends ConsumerWidget {
-  final bool busOpen;
-  final VoidCallback onToggleBus;
-
-  const _MobileTopBar({
-    required this.busOpen,
-    required this.onToggleBus,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final c = context.workshopColors;
-    final isFakeData = ref.watch(fakeDataModeProvider);
-    final adapter = ref.watch(activeAdapterProvider);
-    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
-    final themeMode = ref.watch(themeModeProvider);
-
-    final statusDotColor = adapter == null
-        ? c.statusMuted
-        : adapter.isCheapElmClone
-            ? c.statusFault
-            : c.statusOk;
-    final voltageColor = voltage < 11.8
-        ? c.statusFault
-        : voltage < 12.2
-            ? c.statusWarn
-            : c.textSecondary;
-
-    return Container(
-      height: 48,
-      padding: const EdgeInsets.symmetric(horizontal: 14),
-      color: c.surfaceCard,
-      child: Row(
-        children: [
-          Text(
-            'COCK2000',
-            style: monoStyle(
-              fontSize: 13,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: c.textPrimary,
-            ),
-          ),
-          if (isFakeData) ...[
-            const SizedBox(width: 8),
-            Text(
-              'FAKE DATA',
-              style: monoStyle(
-                fontSize: 9.5,
-                fontWeight: FontWeight.w600,
-                color: c.statusWarn,
+                ],
               ),
             ),
+          ),
+
+          // Linear DiagBox-style breadcrumb trail
+          if (!compact) ...[
+            if (destination == AppDestination.globalTest ||
+                destination == AppDestination.ecuWorkspace ||
+                destination == AppDestination.dpfCenter) ...[
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: 'Garage',
+                active: false,
+                onTap: () => go(AppDestination.garage),
+              ),
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: '${vehicle.make} ${vehicle.model}',
+                active: destination == AppDestination.globalTest,
+                onTap: () => go(AppDestination.globalTest),
+              ),
+            ],
+            if (destination == AppDestination.ecuWorkspace) ...[
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: selectedEcu?.name ?? 'Computer',
+                active: true,
+                onTap: () {},
+              ),
+            ],
+            if (destination == AppDestination.dpfCenter) ...[
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: 'DPF / FAP',
+                active: true,
+                onTap: () {},
+              ),
+            ],
+            if (destination == AppDestination.adapterHub) ...[
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: 'Adapters',
+                active: true,
+                onTap: () {},
+              ),
+            ],
+            if (destination == AppDestination.aiCopilot) ...[
+              _BreadcrumbSep(color: c.statusMuted),
+              _BreadcrumbLink(
+                label: 'AI Co-Pilot',
+                active: true,
+                onTap: () {},
+              ),
+            ],
           ],
+
           const Spacer(),
+
+          // Quiet right-side utility controls
           InkWell(
-            borderRadius: BorderRadius.circular(6),
-            onTap: () => ref.read(activeDestinationProvider.notifier).state =
-                AppDestination.adapterHub,
-            child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
+            borderRadius: BorderRadius.circular(7),
+            onTap: () => go(AppDestination.adapterHub),
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: destination == AppDestination.adapterHub
+                    ? c.surfaceInset
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+              ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
@@ -562,23 +294,56 @@ class _MobileTopBar extends ConsumerWidget {
                     width: 7,
                     height: 7,
                     decoration: BoxDecoration(
-                      color: statusDotColor,
                       shape: BoxShape.circle,
+                      color: hasAdapter ? c.statusOk : c.statusMuted,
                     ),
                   ),
-                  const SizedBox(width: 8),
+                  const SizedBox(width: 7),
                   Text(
-                    '${voltage.toStringAsFixed(1)} V',
-                    style: monoStyle(
-                      fontSize: 12,
+                    hasAdapter
+                        ? (compact ? 'Connected' : adapter.name.split('(').first.trim())
+                        : 'Adapters',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      color: hasAdapter ? c.textPrimary : c.textSecondary,
                       fontWeight: FontWeight.w500,
-                      color: voltageColor,
                     ),
                   ),
+                  if (voltage != null) ...[
+                    const SizedBox(width: 10),
+                    Text(
+                      '${voltage.toStringAsFixed(1)} V',
+                      style: monoStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: vColor,
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),
           ),
+
+          const SizedBox(width: 4),
+
+          IconButton(
+            tooltip: 'AI Co-Pilot',
+            visualDensity: VisualDensity.compact,
+            onPressed: () => go(
+              destination == AppDestination.aiCopilot
+                  ? AppDestination.garage
+                  : AppDestination.aiCopilot,
+            ),
+            icon: Icon(
+              Icons.auto_awesome_outlined,
+              size: 18,
+              color: destination == AppDestination.aiCopilot
+                  ? c.accentCobalt
+                  : c.textSecondary,
+            ),
+          ),
+
           IconButton(
             tooltip: 'Bus Monitor',
             visualDensity: VisualDensity.compact,
@@ -586,26 +351,19 @@ class _MobileTopBar extends ConsumerWidget {
             icon: Icon(
               Icons.terminal_rounded,
               size: 18,
-              color: busOpen ? c.accentCobalt : c.statusMuted,
+              color: busOpen ? c.accentCobalt : c.textSecondary,
             ),
           ),
+
           IconButton(
-            tooltip: themeMode == ThemeMode.dark
-                ? 'Switch to Daylight mode'
-                : 'Switch to Dark mode',
+            tooltip: isDark ? 'Switch to light mode' : 'Switch to dark mode',
             visualDensity: VisualDensity.compact,
-            onPressed: () {
-              ref.read(themeModeProvider.notifier).state =
-                  themeMode == ThemeMode.dark
-                      ? ThemeMode.light
-                      : ThemeMode.dark;
-            },
+            onPressed: () => ref.read(themeModeProvider.notifier).state =
+                isDark ? ThemeMode.light : ThemeMode.dark,
             icon: Icon(
-              themeMode == ThemeMode.dark
-                  ? Icons.light_mode_outlined
-                  : Icons.dark_mode_outlined,
+              isDark ? Icons.light_mode_outlined : Icons.dark_mode_outlined,
               size: 18,
-              color: c.statusMuted,
+              color: c.textSecondary,
             ),
           ),
         ],
@@ -614,8 +372,49 @@ class _MobileTopBar extends ConsumerWidget {
   }
 }
 
-String _shortAdapterName(AdapterInfo? adapter) {
-  if (adapter == null) return 'Not connected';
-  if (adapter.transport == AdapterTransport.mock) return 'Demo · 308 T7';
-  return adapter.name;
+class _BreadcrumbSep extends StatelessWidget {
+  final Color color;
+  const _BreadcrumbSep({required this.color});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 4),
+      child: Icon(Icons.chevron_right_rounded, size: 16, color: color),
+    );
+  }
+}
+
+class _BreadcrumbLink extends StatelessWidget {
+  final String label;
+  final bool active;
+  final VoidCallback onTap;
+
+  const _BreadcrumbLink({
+    required this.label,
+    required this.active,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(6),
+      onTap: active ? null : onTap,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 4),
+        child: Text(
+          label,
+          maxLines: 1,
+          overflow: TextOverflow.ellipsis,
+          style: TextStyle(
+            fontSize: 13,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: active ? c.textPrimary : c.textSecondary,
+          ),
+        ),
+      ),
+    );
+  }
 }
