@@ -493,15 +493,42 @@ String _formatElapsed(Duration d) {
   return '$mins:$secs';
 }
 
+String _friendlyEcuLabel(String id, String fallback) {
+  final lower = id.toLowerCase();
+  if (lower.contains('bsi')) return 'Main Body Computer (BSI)';
+  if (lower.contains('edc') || lower.contains('ecm')) return 'Engine';
+  if (lower.contains('tcm') || lower.contains('bva')) return 'Gearbox';
+  if (lower.contains('abs') || lower.contains('esp')) return 'ABS / ESP Brakes';
+  if (lower.contains('airbag')) return 'Airbags & Seatbelts';
+  if (lower.contains('dae')) return 'Power Steering';
+  if (lower.contains('comb')) return 'Dashboard & Gauges';
+  if (lower.contains('clim')) return 'Climate & A/C';
+  if (lower.contains('com200')) return 'Steering Column Stalks';
+  if (lower.contains('radio')) return 'Radio & Display';
+  if (lower.contains('aas')) return 'Parking Sensors';
+  if (lower.contains('bsr')) return 'Towbar / Trailer';
+  return fallback;
+}
+
 Future<void> _confirmAndStartRecording(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final allPids = ref.read(livePidsProvider);
-  final selectedEcu = ref.read(selectedEcuProvider);
+  final ecus = ref.read(ecuNodesProvider);
+  final selectedIds = <String>{
+    for (final e in ecus)
+      if (e.id.toLowerCase().contains('edc') ||
+          e.id.toLowerCase().contains('ecm') ||
+          e.id.toLowerCase().contains('esp') ||
+          e.id.toLowerCase().contains('abs') ||
+          e.id.toLowerCase().contains('bsi'))
+        e.id,
+  };
+  if (selectedIds.isEmpty && ecus.isNotEmpty) {
+    selectedIds.add(ecus.first.id);
+  }
 
-  var scope = RecordingSensorScope.driveEssentials;
-  final customIds = <String>{for (final p in allPids.take(4)) p.id};
+  var includeLiveSensors = true;
   var includeFaults = true;
   var includeBusTraffic = true;
   var includeDpf = true;
@@ -521,101 +548,100 @@ Future<void> _confirmAndStartRecording(
                   mainAxisSize: MainAxisSize.min,
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      'Pick which live sensors and diagnostic data to include in your AI export bundle:',
-                      style: TextStyle(fontSize: 13, color: c.textSecondary),
-                    ),
-                    const SizedBox(height: 14),
-
-                    // Sensor scope selector
-                    Text(
-                      'LIVE SENSORS',
-                      style: monoStyle(
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: c.statusMuted,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    _ScopeOptionTile(
-                      selected: scope == RecordingSensorScope.driveEssentials,
-                      title: 'Drive Essentials (${allPids.length} sensors)',
-                      subtitle:
-                          'Engine RPM, coolant, boost, injector trims, DPF pressure, speed & battery.',
-                      onTap: () => setDialogState(
-                        () => scope = RecordingSensorScope.driveEssentials,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    _ScopeOptionTile(
-                      selected: scope == RecordingSensorScope.currentComputer,
-                      title: selectedEcu != null
-                          ? 'Current Computer Only (${selectedEcu.name})'
-                          : 'Current Computer Only',
-                      subtitle:
-                          'Fastest sample rate — polls only the computer you are inspecting.',
-                      onTap: () => setDialogState(
-                        () => scope = RecordingSensorScope.currentComputer,
-                      ),
-                    ),
-                    const SizedBox(height: 6),
-                    _ScopeOptionTile(
-                      selected: scope == RecordingSensorScope.custom,
-                      title: 'Custom Sensor Selection (${customIds.length} picked)',
-                      subtitle: 'Choose exact sensors to log.',
-                      onTap: () => setDialogState(
-                        () => scope = RecordingSensorScope.custom,
-                      ),
-                    ),
-
-                    if (scope == RecordingSensorScope.custom) ...[
-                      const SizedBox(height: 8),
-                      Container(
-                        constraints: const BoxConstraints(maxHeight: 160),
-                        decoration: BoxDecoration(
-                          color: c.surfaceInset,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: c.borderSubtle),
+                    Row(
+                      children: [
+                        Text(
+                          'COMPUTERS (${selectedIds.length} / ${ecus.length})',
+                          style: monoStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w600,
+                            color: c.statusMuted,
+                          ),
                         ),
-                        child: ListView(
-                          shrinkWrap: true,
-                          padding: const EdgeInsets.symmetric(vertical: 4),
-                          children: [
-                            for (final p in allPids)
-                              CheckboxListTile(
-                                dense: true,
-                                controlAffinity:
-                                    ListTileControlAffinity.leading,
-                                value: customIds.contains(p.id),
-                                title: Text(
-                                  p.name,
-                                  style: const TextStyle(fontSize: 12.5),
-                                ),
-                                subtitle: Text(
-                                  '${p.ecuId} · ${p.didHex}',
-                                  style: monoStyle(
-                                    fontSize: 10.5,
-                                    color: c.statusMuted,
-                                  ),
-                                ),
-                                onChanged: (checked) {
-                                  setDialogState(() {
-                                    if (checked == true) {
-                                      customIds.add(p.id);
-                                    } else {
-                                      customIds.remove(p.id);
-                                    }
-                                  });
-                                },
+                        const Spacer(),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setDialogState(() {
+                            selectedIds
+                              ..clear()
+                              ..addAll(ecus.map((e) => e.id));
+                          }),
+                          child: const Text('All'),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setDialogState(() {
+                            selectedIds.clear();
+                            for (final e in ecus) {
+                              final l = e.id.toLowerCase();
+                              if (l.contains('edc') ||
+                                  l.contains('ecm') ||
+                                  l.contains('esp') ||
+                                  l.contains('abs') ||
+                                  l.contains('bsi')) {
+                                selectedIds.add(e.id);
+                              }
+                            }
+                          }),
+                          child: const Text('Essentials'),
+                        ),
+                        TextButton(
+                          style: TextButton.styleFrom(
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          onPressed: () => setDialogState(selectedIds.clear),
+                          child: const Text('None'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 6),
+                    Container(
+                      constraints: const BoxConstraints(maxHeight: 220),
+                      decoration: BoxDecoration(
+                        color: c.surfaceInset,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(color: c.borderSubtle),
+                      ),
+                      child: ListView(
+                        shrinkWrap: true,
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        children: [
+                          for (final e in ecus)
+                            CheckboxListTile(
+                              dense: true,
+                              controlAffinity: ListTileControlAffinity.leading,
+                              value: selectedIds.contains(e.id),
+                              title: Text(
+                                _friendlyEcuLabel(e.id, e.name),
+                                style: const TextStyle(fontSize: 13),
                               ),
-                          ],
-                        ),
+                              subtitle: Text(
+                                '${e.id} · ${e.protocol}',
+                                style: monoStyle(
+                                  fontSize: 10.5,
+                                  color: c.statusMuted,
+                                ),
+                              ),
+                              onChanged: (checked) {
+                                setDialogState(() {
+                                  if (checked == true) {
+                                    selectedIds.add(e.id);
+                                  } else {
+                                    selectedIds.remove(e.id);
+                                  }
+                                });
+                              },
+                            ),
+                        ],
                       ),
-                    ],
-
+                    ),
                     const SizedBox(height: 16),
                     Text(
-                      'ALSO INCLUDE',
+                      'DATA TO CAPTURE',
                       style: monoStyle(
                         fontSize: 11,
                         fontWeight: FontWeight.w600,
@@ -627,9 +653,21 @@ Future<void> _confirmAndStartRecording(
                       dense: true,
                       contentPadding: EdgeInsets.zero,
                       controlAffinity: ListTileControlAffinity.leading,
+                      value: includeLiveSensors,
+                      title: const Text(
+                        'Live Sensor Readings (from selected computers)',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      onChanged: (v) =>
+                          setDialogState(() => includeLiveSensors = v ?? true),
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
                       value: includeFaults,
                       title: const Text(
-                        'Fault Codes & Freeze-Frames (all scanned computers)',
+                        'Fault Codes & Freeze-Frames',
                         style: TextStyle(fontSize: 13),
                       ),
                       onChanged: (v) =>
@@ -661,7 +699,7 @@ Future<void> _confirmAndStartRecording(
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      'Tip: Fewer sensors = faster sampling on real OBD adapters. Press "Mark" while recording whenever the symptom happens.',
+                      'Tip: Fewer computers = faster live sensor sampling on real OBD adapters.',
                       style: TextStyle(fontSize: 11.5, color: c.statusMuted),
                     ),
                   ],
@@ -674,15 +712,17 @@ Future<void> _confirmAndStartRecording(
                 child: const Text('Cancel'),
               ),
               FilledButton.icon(
-                onPressed: () => Navigator.of(ctx).pop(
-                  RecordingConfig(
-                    scope: scope,
-                    selectedPidIds: Set<String>.from(customIds),
-                    includeFaults: includeFaults,
-                    includeBusTraffic: includeBusTraffic,
-                    includeDpf: includeDpf,
-                  ),
-                ),
+                onPressed: selectedIds.isEmpty && !includeBusTraffic
+                    ? null
+                    : () => Navigator.of(ctx).pop(
+                          RecordingConfig(
+                            selectedEcuIds: Set<String>.from(selectedIds),
+                            includeLiveSensors: includeLiveSensors,
+                            includeFaults: includeFaults,
+                            includeBusTraffic: includeBusTraffic,
+                            includeDpf: includeDpf,
+                          ),
+                        ),
                 icon: const Icon(Icons.fiber_manual_record_rounded, size: 14),
                 label: const Text('Start Recording'),
               ),
@@ -695,75 +735,6 @@ Future<void> _confirmAndStartRecording(
 
   if (config != null) {
     ref.read(sessionRecorderProvider.notifier).startRecording(config);
-  }
-}
-
-class _ScopeOptionTile extends StatelessWidget {
-  final bool selected;
-  final String title;
-  final String subtitle;
-  final VoidCallback onTap;
-
-  const _ScopeOptionTile({
-    required this.selected,
-    required this.title,
-    required this.subtitle,
-    required this.onTap,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.workshopColors;
-    return InkWell(
-      borderRadius: BorderRadius.circular(8),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-        decoration: BoxDecoration(
-          color: selected ? c.accentCobalt.withAlpha(20) : c.surfaceInset,
-          borderRadius: BorderRadius.circular(8),
-          border: Border.all(
-            color: selected ? c.accentCobalt : c.borderSubtle,
-          ),
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Padding(
-              padding: const EdgeInsets.only(top: 2),
-              child: Icon(
-                selected
-                    ? Icons.radio_button_checked_rounded
-                    : Icons.radio_button_off_rounded,
-                size: 16,
-                color: selected ? c.accentCobalt : c.statusMuted,
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: c.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    subtitle,
-                    style: TextStyle(fontSize: 11.5, color: c.textSecondary),
-                  ),
-                ],
-              ),
-            ),
-          ],
-        ),
-      ),
-    );
   }
 }
 

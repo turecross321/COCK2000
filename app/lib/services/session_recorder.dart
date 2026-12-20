@@ -22,33 +22,25 @@ class RecordedMarker {
   });
 }
 
-enum RecordingSensorScope {
-  driveEssentials,
-  currentComputer,
-  custom,
-}
-
 @immutable
 class RecordingConfig {
-  final RecordingSensorScope scope;
-  final Set<String> selectedPidIds;
+  final Set<String> selectedEcuIds;
+  final bool includeLiveSensors;
   final bool includeFaults;
   final bool includeBusTraffic;
   final bool includeDpf;
 
   const RecordingConfig({
-    this.scope = RecordingSensorScope.driveEssentials,
-    this.selectedPidIds = const {},
+    this.selectedEcuIds = const {},
+    this.includeLiveSensors = true,
     this.includeFaults = true,
     this.includeBusTraffic = true,
     this.includeDpf = true,
   });
 
-  String get scopeLabel => switch (scope) {
-        RecordingSensorScope.driveEssentials => 'Drive Essentials (Engine + ABS + BSI + DPF)',
-        RecordingSensorScope.currentComputer => 'Current Computer Only (fastest rate)',
-        RecordingSensorScope.custom => 'Custom (${selectedPidIds.length} sensors)',
-      };
+  String get scopeLabel => selectedEcuIds.isEmpty
+      ? 'All Computers'
+      : '${selectedEcuIds.length} computer(s): ${selectedEcuIds.join(', ')}';
 }
 
 @immutable
@@ -125,18 +117,11 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
   SessionRecorderNotifier(this._ref) : super(const SessionRecordingState());
 
   List<LivePid> _filterPidsForConfig(RecordingConfig cfg, List<LivePid> allPids) {
-    switch (cfg.scope) {
-      case RecordingSensorScope.driveEssentials:
-        return allPids;
-      case RecordingSensorScope.currentComputer:
-        final ecuId = _ref.read(selectedEcuIdProvider);
-        if (ecuId == null) return allPids;
-        final matching = allPids.where((p) => p.ecuId == ecuId).toList();
-        return matching.isNotEmpty ? matching : allPids;
-      case RecordingSensorScope.custom:
-        if (cfg.selectedPidIds.isEmpty) return const [];
-        return allPids.where((p) => cfg.selectedPidIds.contains(p.id)).toList();
-    }
+    if (!cfg.includeLiveSensors) return const [];
+    if (cfg.selectedEcuIds.isEmpty) return allPids;
+    return allPids
+        .where((p) => cfg.selectedEcuIds.contains(p.ecuId))
+        .toList();
   }
 
   void startRecording([RecordingConfig config = const RecordingConfig()]) {
@@ -214,7 +199,14 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
 
     final vehicle = _ref.read(activeGarageVehicleProvider);
     final adapter = _ref.read(activeAdapterProvider);
-    final ecus = cfg.includeFaults ? _ref.read(ecuNodesProvider) : const <EcuNode>[];
+    final allEcus = _ref.read(ecuNodesProvider);
+    final ecus = !cfg.includeFaults
+        ? const <EcuNode>[]
+        : cfg.selectedEcuIds.isEmpty
+            ? allEcus
+            : allEcus
+                .where((e) => cfg.selectedEcuIds.contains(e.id))
+                .toList();
     final dpf = _ref.read(dpfStatusProvider);
     final pidDefs = _filterPidsForConfig(cfg, _ref.read(livePidsProvider));
     final pidMap = {for (final p in pidDefs) p.id: p};
