@@ -46,7 +46,6 @@ pub struct ActiaXsChannel<T: ActiaBulkTransport> {
     capabilities: AdapterCapabilities,
     active_channel: Option<u8>,
     active_bus: Option<BusConfig>,
-    engaged_can_pins: Option<crate::traits::CanPinPair>,
     kline_addrs: Option<(u8, u8)>,
 }
 
@@ -77,7 +76,6 @@ impl<T: ActiaBulkTransport> ActiaXsChannel<T> {
             },
             active_channel: None,
             active_bus: None,
-            engaged_can_pins: None,
             kline_addrs: None,
         };
 
@@ -146,27 +144,14 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 extended_id,
                 pad_frames,
             } => {
-                // 1. Only toggle CAN bus relays (`SUPER.PC` 0x40) when the pin pair actually changes,
-                // avoiding rapid mechanical relay clacking between consecutive ECUs on the same bus.
-                if self.engaged_can_pins != Some(*pins) {
-                    if let Some(old_pins) = self.engaged_can_pins.take() {
-                        let _ = self
-                            .send_super_pc(&super_pc::cmd_can_bus_ctrl(old_pins, false))
-                            .await;
-                    }
-                    let _ = self
-                        .send_super_pc(&super_pc::cmd_can_bus_ctrl(*pins, true))
-                        .await;
-                    self.engaged_can_pins = Some(*pins);
-                }
-
-                // 2. Load 28-byte ASCII config descriptor (`SUPER.PC` 0x05 — configures pin mux & baud).
+                // 1. Load 28-byte ASCII config descriptor (`SUPER.PC` 0x05 — configures CAN pin mux
+                // & baud cleanly inside `appli.com` without extra relay clacking).
                 let cfg_68k =
                     super_pc::build_68k_config_can_with_pins(super_pc::CHANNEL_CAN, *baud, *pins);
                 self.send_super_pc(&super_pc::cmd_load_68k_config(&cfg_68k))
                     .await?;
 
-                // 3. Load exact 106-byte `P_CanUds.pro` binary TLV protocol descriptor (`SUPER.PC` 0x16).
+                // 2. Load exact 106-byte `P_CanUds.pro` binary TLV protocol descriptor (`SUPER.PC` 0x16).
                 let tlv =
                     super_pc::build_can_uds_pro(*tx_id, *rx_id, *extended_id, *pad_frames);
                 self.send_super_pc(&super_pc::cmd_load_pro_binary(&tlv))
@@ -185,12 +170,6 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 source_addr,
                 ..
             } => {
-                // Release CAN relays once if switching from CAN to K-Line.
-                if let Some(old_pins) = self.engaged_can_pins.take() {
-                    let _ = self
-                        .send_super_pc(&super_pc::cmd_can_bus_ctrl(old_pins, false))
-                        .await;
-                }
                 // 1. Load 28-byte K-Line config descriptor (`SUPER.PC` 0x05 — automatically routes K/L relays).
                 let cfg_68k =
                     super_pc::build_68k_config_kline_with_pin(super_pc::CHANNEL_KLINE, *pin, "K1");
@@ -203,26 +182,45 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                     .await?;
 
                 // 3. Perform K-Line wakeup/init (`0xDD 0x01`) for Slow5Baud or FastInit.
+                // Real K-Line ECUs require W5 >= 300ms bus idle after relay switching before
+                // accepting a 5-baud start bit; retry once on 0x81 if just switched from CAN.
+                let is_real_hw = !self.transport.poll_interval().is_zero();
                 match *init {
                     KLineInit::Slow5Baud { address } => {
-                        let init_hdr = ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 1, 0xAA);
-                        let (resp_hdr, _resp) = framing::transceive_frame(
-                            &mut self.transport,
-                            &init_hdr,
-                            &[address],
-                            Duration::from_millis(4000),
-                        )
-                        .await?;
+                        if is_real_hw {
+                            tokio::time::sleep(Duration::from_millis(350)).await;
+                        }
+                        let mut last_status = 0x81u8;
+                        for attempt in 0..2 {
+                            let init_hdr =
+                                ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 1, 0xAA);
+                            let (resp_hdr, _resp) = framing::transceive_frame(
+                                &mut self.transport,
+                                &init_hdr,
+                                &[address],
+                                Duration::from_millis(4000),
+                            )
+                            .await?;
+                            last_status = resp_hdr.firm_status;
+                            if matches!(last_status, 0x00 | 0x01 | 0x03) {
+                                break;
+                            }
+                            if attempt == 0 && is_real_hw && last_status == 0x81 {
+                                tokio::time::sleep(Duration::from_millis(350)).await;
+                                continue;
+                            }
+                            break;
+                        }
                         if matches!(
-                            resp_hdr.firm_status,
+                            last_status,
                             0x04 | 0x65 | 0x81 | 0x82 | 0xD1 | 0xD4 | 0xD8 | 0xDA
                         ) {
                             return Err(HalError::Timeout(Duration::from_millis(4000)));
                         }
-                        if !matches!(resp_hdr.firm_status, 0x00 | 0x01 | 0x03) {
+                        if !matches!(last_status, 0x00 | 0x01 | 0x03) {
                             return Err(HalError::Adapter(format!(
                                 "K-Line 5-baud init failed with RL_StatusFirm=0x{:02X}",
-                                resp_hdr.firm_status
+                                last_status
                             )));
                         }
                     }
@@ -351,10 +349,23 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
     }
 
     async fn close_bus(&mut self) -> Result<(), HalError> {
-        // Keep `engaged_can_pins` latched across consecutive ECUs on the same bus
-        // so the mechanical relays do not clack off/on for every ECU.
+        // Send KWP2000 StopCommunication (0x82) when closing a K-Line session so the ECU
+        // exits its active session immediately instead of ignoring 5-baud init for S3=5s.
+        if self.active_channel == Some(super_pc::CHANNEL_KLINE) {
+            if let Some((target, source)) = self.kline_addrs {
+                let stop_hdr = ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x02, 3, 0xAA);
+                let _ = framing::transceive_frame(
+                    &mut self.transport,
+                    &stop_hdr,
+                    &[target, source, 0x82],
+                    Duration::from_millis(400),
+                )
+                .await;
+            }
+        }
         self.active_channel = None;
         self.active_bus = None;
+        self.kline_addrs = None;
         Ok(())
     }
 }
@@ -680,15 +691,14 @@ mod tests {
                 (0x00, 0xFF), // firmware version on init
                 (0x00, 0x59), // PIC voltmeter (falls back to 0x0B on mock)
                 (0x00, 0x0B), // legacy voltmeter fallback
-                (0x00, 0x40), // CAN bus relay control (pins 3/8 ON)
                 (0x00, 0x05), // load CAN .68K config
                 (0x00, 0x16), // load CAN .pro TLV
                 (0xFF, 0x01), // CAN ECU transceive
-                (0x00, 0x40), // release CAN relays once when switching to K-Line
                 (0x00, 0x05), // load K-Line .68K config (auto-routes pin 11)
                 (0x00, 0x04), // load K-Line .68K protocol table
                 (0xDD, 0x01), // K-Line Fast Init / 5-baud init
                 (0xDD, 0x02), // K-Line ECU WriteAndRead transceive
+                (0xDD, 0x02), // K-Line StopCommunication (0x82) on close_bus
             ]
         );
     }
