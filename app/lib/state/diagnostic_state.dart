@@ -21,8 +21,16 @@ enum AppDestination {
   aiCopilot,
 }
 
-final activeDestinationProvider =
-    StateProvider<AppDestination>((ref) => AppDestination.garage);
+/// When `true` (via `--fake-data`, `--demo`, `--mock`, `COCK2000_FAKE_DATA=1`,
+/// or `--dart-define=FAKE_DATA=true`), the app boots pre-connected to a
+/// simulated Peugeot 308 T7 with populated ECUs, DTCs, live PIDs, DPF telemetry,
+/// telecoding history, and an AI Tier-2 approval proposal.
+final fakeDataModeProvider = StateProvider<bool>((ref) => false);
+
+final activeDestinationProvider = StateProvider<AppDestination>((ref) {
+  final fakeData = ref.read(fakeDataModeProvider);
+  return fakeData ? AppDestination.garage : AppDestination.adapterHub;
+});
 
 final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 
@@ -484,7 +492,25 @@ const List<AdapterInfo> _defaultAdapters = [
 class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
   final Ref _ref;
 
-  DiscoveredAdaptersNotifier(this._ref) : super(_defaultAdapters);
+  DiscoveredAdaptersNotifier(this._ref)
+      : super(_initialAdapters(_ref.read(fakeDataModeProvider)));
+
+  static List<AdapterInfo> _initialAdapters(bool fakeData) {
+    return [
+      for (final a in _defaultAdapters)
+        AdapterInfo(
+          id: a.id,
+          name: a.name,
+          uri: a.uri,
+          firmwareVersion: a.firmwareVersion,
+          transport: a.transport,
+          capabilities: a.capabilities,
+          isConnected: fakeData && a.id == 'mock_psa_308',
+          isCheapElmClone: a.isCheapElmClone,
+          rssiDbm: a.rssiDbm,
+        ),
+    ];
+  }
 
   void connect(String adapterId) {
     state = [
@@ -541,6 +567,7 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
   }
 
   void connectDemoMode() {
+    _ref.read(fakeDataModeProvider.notifier).state = true;
     connect('mock_psa_308');
     final demoVehicle = _initialGarageVehicles.first;
     _ref.read(activeGarageVehicleProvider.notifier).state = demoVehicle;
@@ -903,7 +930,8 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
   final Ref _ref;
   bool _cancelRequested = false;
 
-  EcuNodesNotifier(this._ref) : super(_buildInitialEcus(scanned: true));
+  EcuNodesNotifier(this._ref)
+      : super(_buildInitialEcus(scanned: _ref.read(fakeDataModeProvider)));
 
   Future<void> startGlobalTest() async {
     if (_ref.read(globalTestRunningProvider)) return;

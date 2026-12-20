@@ -318,6 +318,28 @@ class _GlobalStatusBar extends ConsumerWidget {
               ),
             ),
           ),
+          if (ref.watch(fakeDataModeProvider)) ...[
+            const SizedBox(width: 6),
+            Tooltip(
+              message: 'Running with simulated Peugeot 308 T7 fake data (--fake-data)',
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+                decoration: BoxDecoration(
+                  color: c.statusWarn.withAlpha(32),
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: c.statusWarn.withAlpha(140)),
+                ),
+                child: Text(
+                  'FAKE DATA',
+                  style: monoStyle(
+                    fontSize: 10,
+                    fontWeight: FontWeight.w700,
+                    color: c.statusWarn,
+                  ),
+                ),
+              ),
+            ),
+          ],
           const SizedBox(width: 8),
 
           // Adapter Pill (clickable -> Adapter Hub)

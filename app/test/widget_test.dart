@@ -14,7 +14,7 @@ void main() {
     expect(info.factoryName, contains('Sochaux'));
   });
 
-  testWidgets('Pp2000App renders Garage, Global Test, ECU, DPF, and AI screens', (tester) async {
+  testWidgets('COCK2000 boots cleanly in normal mode without fake data badge', (tester) async {
     tester.view.physicalSize = const Size(1440, 900);
     tester.view.devicePixelRatio = 1.0;
     addTearDown(tester.view.resetPhysicalSize);
@@ -22,6 +22,7 @@ void main() {
     await tester.pumpWidget(
       ProviderScope(
         overrides: [
+          fakeDataModeProvider.overrideWith((ref) => false),
           batteryVoltageProvider.overrideWith((ref) => Stream<double>.value(12.6)),
         ],
         child: const Pp2000App(),
@@ -29,6 +30,29 @@ void main() {
     );
     await tester.pump(const Duration(milliseconds: 200));
 
+    expect(find.text('COCK2000'), findsOneWidget);
+    expect(find.text('FAKE DATA'), findsNothing);
+    expect(find.text('Adapters'), findsWidgets);
+  });
+
+  testWidgets('COCK2000 boots populated in --fake-data mode with FAKE DATA pill', (tester) async {
+    tester.view.physicalSize = const Size(1440, 900);
+    tester.view.devicePixelRatio = 1.0;
+    addTearDown(tester.view.resetPhysicalSize);
+
+    await tester.pumpWidget(
+      ProviderScope(
+        overrides: [
+          fakeDataModeProvider.overrideWith((ref) => true),
+          batteryVoltageProvider.overrideWith((ref) => Stream<double>.value(12.6)),
+        ],
+        child: const Pp2000App(),
+      ),
+    );
+    await tester.pump(const Duration(milliseconds: 200));
+
+    expect(find.text('COCK2000'), findsOneWidget);
+    expect(find.text('FAKE DATA'), findsOneWidget);
     expect(find.text('Garage'), findsWidgets);
     expect(find.text('Global Test'), findsWidgets);
     expect(find.text('AI'), findsWidgets);

@@ -25,7 +25,18 @@ cargo run -p pp2000-mcp -- --adapter mock --pack data/pp2000.pack --http 127.0.0
 
 # Run Flutter UI tests
 cd app && flutter test
+
+# Launch desktop UI with fake Peugeot 308 T7 data for UI testing
+./pp2000_app --fake-data
+# (also accepts --demo, --mock, -f, COCK2000_FAKE_DATA=1, or mobile --dart-define=FAKE_DATA=true)
 ```
+
+## Automated Builds (GitHub Actions)
+Every push to `main` (and every `v*` release tag) automatically builds and uploads artifacts for all 4 platforms via [`.github/workflows/build.yml`](.github/workflows/build.yml):
+- **Linux x64** (`cock2000-linux-x64.tar.gz`) — Flutter desktop app + `libpp2000_ffi.so` + CLI/MCP/Importer
+- **Windows x64** (`cock2000-windows-x64.zip`) — Flutter desktop app + `pp2000_ffi.dll` + CLI/MCP/Importer `.exe`s
+- **Android** (`cock2000-android.apk`, `cock2000-android-fakedata.apk`, `cock2000-android.aab`)
+- **iOS** (`cock2000-ios-unsigned.ipa`, `cock2000-ios-fakedata-unsigned.ipa` for sideloading via AltStore/Sideloadly)
 
 ## Documentation
 - [Architecture Blueprint](docs/ARCHITECTURE.md)
