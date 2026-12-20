@@ -251,9 +251,16 @@ class _EcuWorkspaceScreenState extends ConsumerState<EcuWorkspaceScreen> {
                 final item = menuItems[index];
                 return InkWell(
                   borderRadius: BorderRadius.circular(8),
-                  onTap: () => ref
-                      .read(ecuMenuSectionProvider.notifier)
-                      .state = item.section,
+                  onTap: () {
+                    if (item.section == EcuMenuSection.faults ||
+                        item.section == EcuMenuSection.identification) {
+                      ref
+                          .read(ecuNodesProvider.notifier)
+                          .scanSingleEcu(activeEcu.id);
+                    }
+                    ref.read(ecuMenuSectionProvider.notifier).state =
+                        item.section;
+                  },
                   child: Padding(
                     padding: const EdgeInsets.symmetric(
                       horizontal: 10,

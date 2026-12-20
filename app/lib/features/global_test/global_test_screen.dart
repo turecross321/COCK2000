@@ -125,7 +125,6 @@ class GlobalTestScreen extends ConsumerWidget {
   void _openEcuWorkspace(WidgetRef ref, EcuNode ecu) {
     ref.read(selectedEcuIdProvider.notifier).state = ecu.id;
     ref.read(ecuMenuSectionProvider.notifier).state = null;
-    ref.read(ecuNodesProvider.notifier).scanSingleEcu(ecu.id);
     ref.read(activeDestinationProvider.notifier).state =
         AppDestination.ecuWorkspace;
   }
