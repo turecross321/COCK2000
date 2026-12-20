@@ -60,43 +60,60 @@ IconData _iconForEcu(EcuNode ecu) {
   return Icons.memory_rounded;
 }
 
+String _humanTitleForEcu(EcuNode ecu) {
+  final id = ecu.id.toLowerCase();
+  if (id.contains('bsi')) return 'Main Body Computer (BSI)';
+  if (id.contains('edc') || id.contains('ecm')) return 'Engine';
+  if (id.contains('tcm') || id.contains('bva')) return 'Gearbox';
+  if (id.contains('abs') || id.contains('esp')) return 'ABS / ESP Brakes';
+  if (id.contains('airbag')) return 'Airbags & Seatbelts';
+  if (id.contains('dae')) return 'Power Steering';
+  if (id.contains('comb')) return 'Dashboard & Gauges';
+  if (id.contains('clim')) return 'Climate & A/C';
+  if (id.contains('com200')) return 'Steering Column Stalks';
+  if (id.contains('radio')) return 'Radio & Display';
+  if (id.contains('aas')) return 'Parking Sensors';
+  if (id.contains('bsr')) return 'Towbar / Trailer';
+  return ecu.name;
+}
+
 String _descriptionForEcu(EcuNode ecu) {
   final id = ecu.id.toLowerCase();
   if (id.contains('bsi')) {
-    return 'Central body computer — locks, lights, immobilizer & bus gateway';
+    return 'Locks, lights, wipers, immobilizer & bus gateway';
   }
   if (id.contains('edc') || id.contains('ecm')) {
-    return 'Engine management — fuel injection, turbo boost, EGR & DPF/FAP';
+    return 'Fuel injection, turbo boost, EGR & DPF/FAP';
   }
   if (id.contains('tcm') || id.contains('bva')) {
-    return 'Transmission control — gear shifts, clutch actuator & torque';
+    return 'Automatic / EGS gear shifts & clutch actuator';
   }
   if (id.contains('abs') || id.contains('esp')) {
-    return 'Braking & stability — wheel speed sensors, ABS pump & traction';
+    return 'Wheel speed sensors, anti-lock braking & stability';
   }
   if (id.contains('airbag')) {
-    return 'Occupant safety — airbags, seatbelt pretensioners & impact sensors';
+    return 'Front/side airbags, pretensioners & impact sensors';
   }
   if (id.contains('dae')) {
-    return 'Electric power steering — assist motor & steering angle sensor';
+    return 'Electric steering assist motor & angle sensor';
   }
   if (id.contains('comb')) {
-    return 'Dashboard cluster — gauges, odometer, trip computer & warnings';
+    return 'Speedometer, odometer, trip computer & warnings';
   }
   if (id.contains('clim')) {
-    return 'Climate & A/C — cabin temperature, blower fan & blend flaps';
+    return 'Cabin temperature, A/C compressor & blower fan';
   }
   if (id.contains('com200')) {
-    return 'Steering column — wiper/indicator stalks, horn & key transponder';
+    return 'Indicator/wiper stalks, horn & key transponder';
   }
   if (id.contains('radio')) {
-    return 'Infotainment — audio head unit, Bluetooth & multifunction display';
+    return 'Audio head unit, Bluetooth & multifunction screen';
   }
   if (id.contains('aas')) {
-    return 'Parking assistance — front/rear bumper ultrasonic sensors';
+    return 'Front & rear bumper ultrasonic parking sensors';
   }
   if (id.contains('bsr')) {
-    return 'Trailer relay module — towbar lighting & trailer detection';
+    return 'Towbar lighting relay & trailer detection';
   }
   return '${ecu.family} control module (${ecu.protocol})';
 }
@@ -106,6 +123,7 @@ class GlobalTestScreen extends ConsumerWidget {
 
   void _openEcuWorkspace(WidgetRef ref, EcuNode ecu) {
     ref.read(selectedEcuIdProvider.notifier).state = ecu.id;
+    ref.read(ecuNodesProvider.notifier).scanSingleEcu(ecu.id);
     ref.read(activeDestinationProvider.notifier).state =
         AppDestination.ecuWorkspace;
   }
@@ -210,6 +228,9 @@ class GlobalTestScreen extends ConsumerWidget {
 
     final presentCount =
         ecus.where((e) => e.status == EcuScanStatus.present).length;
+    final scannedCount =
+        ecus.where((e) => e.status != EcuScanStatus.pending).length;
+    final hasBeenScanned = scannedCount > 0;
     final ecusWithFaults = ecus.where((e) => e.dtcCount > 0).toList();
     final totalDtcs = ecus.fold<int>(0, (sum, e) => sum + e.dtcCount);
 
@@ -292,7 +313,9 @@ class GlobalTestScreen extends ConsumerWidget {
                         ),
                         const SizedBox(height: 3),
                         Text(
-                          '${vehicle.vin} · $presentCount / ${ecus.length} computers · $totalDtcs ${totalDtcs == 1 ? 'fault' : 'faults'}',
+                          hasBeenScanned
+                              ? '${vehicle.vin} · $presentCount / ${ecus.length} responding · $totalDtcs ${totalDtcs == 1 ? 'fault' : 'faults'}'
+                              : '${vehicle.vin} · ${ecus.length} computers · Not scanned yet',
                           maxLines: 1,
                           overflow: TextOverflow.ellipsis,
                           style: monoStyle(
@@ -526,19 +549,19 @@ class _BigComputerCardState extends State<_BigComputerCard> {
     final String statusLabel;
     if (isScanning) {
       dotColor = c.accentCobalt;
-      statusLabel = 'Scanning...';
+      statusLabel = 'Checking dialogue...';
     } else if (hasFaults) {
       dotColor = c.statusFault;
-      statusLabel = '${ecu.dtcCount} ${ecu.dtcCount == 1 ? 'fault' : 'faults'}';
+      statusLabel = '${ecu.dtcCount} ${ecu.dtcCount == 1 ? 'Fault' : 'Faults'}';
     } else if (ecu.status == EcuScanStatus.present) {
       dotColor = c.statusOk;
-      statusLabel = 'OK';
+      statusLabel = 'Dialogue OK · No faults';
     } else if (isAbsent) {
       dotColor = c.statusMuted;
-      statusLabel = 'No response';
+      statusLabel = 'No dialogue';
     } else {
       dotColor = c.statusMuted;
-      statusLabel = 'Not scanned';
+      statusLabel = 'Not scanned yet';
     }
 
     final txHex = ecu.txId.toRadixString(16).toUpperCase().padLeft(3, '0');
@@ -571,20 +594,24 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 52,
-                      height: 52,
+                      width: 56,
+                      height: 56,
                       decoration: BoxDecoration(
                         color: hasFaults
                             ? c.statusFault.withAlpha(24)
-                            : c.accentCobalt.withAlpha(22),
-                        borderRadius: BorderRadius.circular(12),
+                            : ecu.status == EcuScanStatus.present
+                                ? c.statusOk.withAlpha(20)
+                                : c.surfaceInset,
+                        borderRadius: BorderRadius.circular(13),
                       ),
                       child: Icon(
                         _iconForEcu(ecu),
-                        size: 30,
+                        size: 32,
                         color: hasFaults
                             ? c.statusFault
-                            : (isAbsent ? c.statusMuted : c.accentCobalt),
+                            : ecu.status == EcuScanStatus.present
+                                ? c.statusOk
+                                : (isAbsent ? c.statusMuted : c.textPrimary),
                       ),
                     ),
                     const Spacer(),
@@ -615,11 +642,11 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                 ),
                 const Spacer(),
                 Text(
-                  ecu.name,
+                  _humanTitleForEcu(ecu),
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15.5,
+                    fontSize: 16,
                     fontWeight: FontWeight.w600,
                     color: c.textPrimary,
                     height: 1.2,
@@ -638,7 +665,7 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  '${widget.category} · $txHex/$rxHex${ecu.identification != null ? ' · ${ecu.identification}' : ''}',
+                  '${ecu.id} · ${widget.category} · $txHex/$rxHex',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: monoStyle(

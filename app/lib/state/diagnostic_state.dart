@@ -935,8 +935,35 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
   final Ref _ref;
   bool _cancelRequested = false;
 
-  EcuNodesNotifier(this._ref)
-      : super(_buildInitialEcus(scanned: _ref.read(fakeDataModeProvider)));
+  /// Always starts unscanned (`EcuScanStatus.pending`) so faults are never shown
+  /// before the user actually runs a Global Test or opens a specific computer.
+  EcuNodesNotifier(this._ref) : super(_buildInitialEcus(scanned: false));
+
+  /// Scans a single computer on demand if the user opens it before running Global Test.
+  Future<void> scanSingleEcu(String ecuId) async {
+    final current = state.cast<EcuNode?>().firstWhere(
+          (e) => e?.id == ecuId,
+          orElse: () => null,
+        );
+    if (current == null || current.status != EcuScanStatus.pending) return;
+
+    state = [
+      for (final e in state)
+        if (e.id == ecuId) e.copyWith(status: EcuScanStatus.scanning) else e,
+    ];
+    await Future<void>.delayed(const Duration(milliseconds: 220));
+    if (!mounted) return;
+
+    final template = _buildInitialEcus(scanned: true);
+    final match = template.firstWhere(
+      (t) => t.id == ecuId,
+      orElse: () => current.copyWith(status: EcuScanStatus.present),
+    );
+    state = [
+      for (final e in state)
+        if (e.id == ecuId) match else e,
+    ];
+  }
 
   Future<void> startGlobalTest() async {
     if (_ref.read(globalTestRunningProvider)) return;
