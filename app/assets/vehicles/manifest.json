@@ -1,30 +1,23 @@
 [
   {
-    "id": "1007",
-    "brand": "PEUGEOT",
-    "model_name": "1007",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "1007.png",
-    "asset_path": "assets/vehicles/1007.png"
-  },
-  {
     "id": "106",
     "brand": "PEUGEOT",
     "model_name": "106",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "106.png",
-    "asset_path": "assets/vehicles/106.png"
+    "asset_path": "assets/vehicles/106.png",
+    "category": "Passenger"
   },
   {
     "id": "106REMOD",
     "brand": "PEUGEOT",
-    "model_name": "106REMOD",
+    "model_name": "106 Restyled",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "106REMOD.png",
-    "asset_path": "assets/vehicles/106REMOD.png"
+    "asset_path": "assets/vehicles/106REMOD.png",
+    "category": "Passenger"
   },
   {
     "id": "107",
@@ -33,7 +26,8 @@
     "project_code": "",
     "architecture": "CAN 2004",
     "filename": "107.png",
-    "asset_path": "assets/vehicles/107.png"
+    "asset_path": "assets/vehicles/107.png",
+    "category": "Passenger"
   },
   {
     "id": "108",
@@ -42,16 +36,8 @@
     "project_code": "",
     "architecture": "CAN 2010",
     "filename": "108.png",
-    "asset_path": "assets/vehicles/108.png"
-  },
-  {
-    "id": "2008",
-    "brand": "PEUGEOT",
-    "model_name": "2008",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "2008.png",
-    "asset_path": "assets/vehicles/2008.png"
+    "asset_path": "assets/vehicles/108.png",
+    "category": "Passenger"
   },
   {
     "id": "205",
@@ -60,16 +46,8 @@
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "205.png",
-    "asset_path": "assets/vehicles/205.png"
-  },
-  {
-    "id": "206+",
-    "brand": "PEUGEOT",
-    "model_name": "206+",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "206+.png",
-    "asset_path": "assets/vehicles/206+.png"
+    "asset_path": "assets/vehicles/205.png",
+    "category": "Passenger"
   },
   {
     "id": "206",
@@ -78,25 +56,28 @@
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "206.png",
-    "asset_path": "assets/vehicles/206.png"
+    "asset_path": "assets/vehicles/206.png",
+    "category": "Passenger"
   },
   {
     "id": "206MUX",
     "brand": "PEUGEOT",
-    "model_name": "206MUX",
+    "model_name": "206 Mux",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "206MUX.png",
-    "asset_path": "assets/vehicles/206MUX.png"
+    "asset_path": "assets/vehicles/206MUX.png",
+    "category": "Passenger"
   },
   {
-    "id": "207+",
+    "id": "206+",
     "brand": "PEUGEOT",
-    "model_name": "207+",
+    "model_name": "206+",
     "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "207+.png",
-    "asset_path": "assets/vehicles/207+.png"
+    "architecture": "CAN",
+    "filename": "206+.png",
+    "asset_path": "assets/vehicles/206+.png",
+    "category": "Passenger"
   },
   {
     "id": "207",
@@ -105,7 +86,18 @@
     "project_code": "",
     "architecture": "CAN 2004",
     "filename": "207.png",
-    "asset_path": "assets/vehicles/207.png"
+    "asset_path": "assets/vehicles/207.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "207+",
+    "brand": "PEUGEOT",
+    "model_name": "207+",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "207+.png",
+    "asset_path": "assets/vehicles/207+.png",
+    "category": "Passenger"
   },
   {
     "id": "207I",
@@ -114,7 +106,8 @@
     "project_code": "",
     "architecture": "CAN 2004",
     "filename": "207I.png",
-    "asset_path": "assets/vehicles/207I.png"
+    "asset_path": "assets/vehicles/207I.png",
+    "category": "Passenger"
   },
   {
     "id": "207T3",
@@ -123,16 +116,8 @@
     "project_code": "T3",
     "architecture": "CAN 2004",
     "filename": "207T3.png",
-    "asset_path": "assets/vehicles/207T3.png"
-  },
-  {
-    "id": "208(A9)",
-    "brand": "PEUGEOT",
-    "model_name": "208(A9)",
-    "project_code": "A9",
-    "architecture": "CAN 2010",
-    "filename": "208(A9).png",
-    "asset_path": "assets/vehicles/208(A9).png"
+    "asset_path": "assets/vehicles/207T3.png",
+    "category": "Passenger"
   },
   {
     "id": "208",
@@ -141,1006 +126,8 @@
     "project_code": "",
     "architecture": "CAN 2010",
     "filename": "208.png",
-    "asset_path": "assets/vehicles/208.png"
-  },
-  {
-    "id": "208_P21",
-    "brand": "PEUGEOT",
-    "model_name": "208 P21",
-    "project_code": "P21",
-    "architecture": "CAN 2010",
-    "filename": "208_P21.png",
-    "asset_path": "assets/vehicles/208_P21.png"
-  },
-  {
-    "id": "3008",
-    "brand": "PEUGEOT",
-    "model_name": "3008",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "3008.png",
-    "asset_path": "assets/vehicles/3008.png"
-  },
-  {
-    "id": "3008Chine",
-    "brand": "PEUGEOT",
-    "model_name": "3008Chine",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "3008Chine.png",
-    "asset_path": "assets/vehicles/3008Chine.png"
-  },
-  {
-    "id": "3008HY",
-    "brand": "PEUGEOT",
-    "model_name": "3008HY",
-    "project_code": "HY",
-    "architecture": "CAN 2004",
-    "filename": "3008HY.png",
-    "asset_path": "assets/vehicles/3008HY.png"
-  },
-  {
-    "id": "301",
-    "brand": "PEUGEOT",
-    "model_name": "301",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "301.png",
-    "asset_path": "assets/vehicles/301.png"
-  },
-  {
-    "id": "306",
-    "brand": "PEUGEOT",
-    "model_name": "306",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "306.png",
-    "asset_path": "assets/vehicles/306.png"
-  },
-  {
-    "id": "306REMOD",
-    "brand": "PEUGEOT",
-    "model_name": "306REMOD",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "306REMOD.png",
-    "asset_path": "assets/vehicles/306REMOD.png"
-  },
-  {
-    "id": "307",
-    "brand": "PEUGEOT",
-    "model_name": "307",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "307.png",
-    "asset_path": "assets/vehicles/307.png"
-  },
-  {
-    "id": "307_CAN",
-    "brand": "PEUGEOT",
-    "model_name": "307 CAN",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "307_CAN.png",
-    "asset_path": "assets/vehicles/307_CAN.png"
-  },
-  {
-    "id": "307_VAN",
-    "brand": "PEUGEOT",
-    "model_name": "307 VAN",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "307_VAN.png",
-    "asset_path": "assets/vehicles/307_VAN.png"
-  },
-  {
-    "id": "308",
-    "brand": "PEUGEOT",
-    "model_name": "308",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "308.png",
-    "asset_path": "assets/vehicles/308.png"
-  },
-  {
-    "id": "308S",
-    "brand": "PEUGEOT",
-    "model_name": "308S",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "308S.png",
-    "asset_path": "assets/vehicles/308S.png"
-  },
-  {
-    "id": "308T9",
-    "brand": "PEUGEOT",
-    "model_name": "308T9",
-    "project_code": "T9",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "308T9.png",
-    "asset_path": "assets/vehicles/308T9.png"
-  },
-  {
-    "id": "308TX3",
-    "brand": "PEUGEOT",
-    "model_name": "308TX3",
-    "project_code": "TX3",
-    "architecture": "CAN 2004",
-    "filename": "308TX3.png",
-    "asset_path": "assets/vehicles/308TX3.png"
-  },
-  {
-    "id": "309",
-    "brand": "PEUGEOT",
-    "model_name": "309",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "309.png",
-    "asset_path": "assets/vehicles/309.png"
-  },
-  {
-    "id": "4007",
-    "brand": "PEUGEOT",
-    "model_name": "4007",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "4007.png",
-    "asset_path": "assets/vehicles/4007.png"
-  },
-  {
-    "id": "4008",
-    "brand": "PEUGEOT",
-    "model_name": "4008",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "4008.png",
-    "asset_path": "assets/vehicles/4008.png"
-  },
-  {
-    "id": "405",
-    "brand": "PEUGEOT",
-    "model_name": "405",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "405.png",
-    "asset_path": "assets/vehicles/405.png"
-  },
-  {
-    "id": "406",
-    "brand": "PEUGEOT",
-    "model_name": "406",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "406.png",
-    "asset_path": "assets/vehicles/406.png"
-  },
-  {
-    "id": "406COUPE",
-    "brand": "PEUGEOT",
-    "model_name": "406COUPE",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "406COUPE.png",
-    "asset_path": "assets/vehicles/406COUPE.png"
-  },
-  {
-    "id": "406R",
-    "brand": "PEUGEOT",
-    "model_name": "406R",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "406R.png",
-    "asset_path": "assets/vehicles/406R.png"
-  },
-  {
-    "id": "406RCOUPE",
-    "brand": "PEUGEOT",
-    "model_name": "406RCOUPE",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "406RCOUPE.png",
-    "asset_path": "assets/vehicles/406RCOUPE.png"
-  },
-  {
-    "id": "407",
-    "brand": "PEUGEOT",
-    "model_name": "407",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "407.png",
-    "asset_path": "assets/vehicles/407.png"
-  },
-  {
-    "id": "408",
-    "brand": "PEUGEOT",
-    "model_name": "408",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "408.png",
-    "asset_path": "assets/vehicles/408.png"
-  },
-  {
-    "id": "408T93",
-    "brand": "PEUGEOT",
-    "model_name": "408T93",
-    "project_code": "T93",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "408T93.png",
-    "asset_path": "assets/vehicles/408T93.png"
-  },
-  {
-    "id": "5008",
-    "brand": "PEUGEOT",
-    "model_name": "5008",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "5008.png",
-    "asset_path": "assets/vehicles/5008.png"
-  },
-  {
-    "id": "508",
-    "brand": "PEUGEOT",
-    "model_name": "508",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "508.png",
-    "asset_path": "assets/vehicles/508.png"
-  },
-  {
-    "id": "508_RXH",
-    "brand": "PEUGEOT",
-    "model_name": "508 RXH",
-    "project_code": "RXH",
-    "architecture": "CAN 2004",
-    "filename": "508_RXH.png",
-    "asset_path": "assets/vehicles/508_RXH.png"
-  },
-  {
-    "id": "605",
-    "brand": "PEUGEOT",
-    "model_name": "605",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "605.png",
-    "asset_path": "assets/vehicles/605.png"
-  },
-  {
-    "id": "607",
-    "brand": "PEUGEOT",
-    "model_name": "607",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "607.png",
-    "asset_path": "assets/vehicles/607.png"
-  },
-  {
-    "id": "607_VAN",
-    "brand": "PEUGEOT",
-    "model_name": "607 VAN",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "607_VAN.png",
-    "asset_path": "assets/vehicles/607_VAN.png"
-  },
-  {
-    "id": "607R",
-    "brand": "PEUGEOT",
-    "model_name": "607R",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "607R.png",
-    "asset_path": "assets/vehicles/607R.png"
-  },
-  {
-    "id": "806",
-    "brand": "PEUGEOT",
-    "model_name": "806",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "806.png",
-    "asset_path": "assets/vehicles/806.png"
-  },
-  {
-    "id": "807",
-    "brand": "PEUGEOT",
-    "model_name": "807",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "807.png",
-    "asset_path": "assets/vehicles/807.png"
-  },
-  {
-    "id": "807_CAN",
-    "brand": "PEUGEOT",
-    "model_name": "807 CAN",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "807_CAN.png",
-    "asset_path": "assets/vehicles/807_CAN.png"
-  },
-  {
-    "id": "807_VAN",
-    "brand": "PEUGEOT",
-    "model_name": "807 VAN",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "807_VAN.png",
-    "asset_path": "assets/vehicles/807_VAN.png"
-  },
-  {
-    "id": "A55P",
-    "brand": "PEUGEOT",
-    "model_name": "2008 / A55P",
-    "project_code": "A55P",
-    "architecture": "CAN 2010",
-    "filename": "A55P.png",
-    "asset_path": "assets/vehicles/A55P.png"
-  },
-  {
-    "id": "A88",
-    "brand": "CITROEN",
-    "model_name": "C3 Aircross (A88)",
-    "project_code": "A88",
-    "architecture": "CAN 2010 / PF1",
-    "filename": "A88.png",
-    "asset_path": "assets/vehicles/A88.png"
-  },
-  {
-    "id": "A88Chine",
-    "brand": "CITROEN",
-    "model_name": "C4 Aircross China (A88)",
-    "project_code": "A88",
-    "architecture": "CAN 2010",
-    "filename": "A88Chine.png",
-    "asset_path": "assets/vehicles/A88Chine.png"
-  },
-  {
-    "id": "AMI",
-    "brand": "CITROEN",
-    "model_name": "Ami",
-    "project_code": "AMI",
-    "architecture": "CAN / EV",
-    "filename": "AMI.png",
-    "asset_path": "assets/vehicles/AMI.png"
-  },
-  {
-    "id": "AX",
-    "brand": "CITROEN",
-    "model_name": "AX",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "AX.png",
-    "asset_path": "assets/vehicles/AX.png"
-  },
-  {
-    "id": "B618",
-    "brand": "CITROEN",
-    "model_name": "C3 III (B618)",
-    "project_code": "B618",
-    "architecture": "CAN 2010 / PF1",
-    "filename": "B618.png",
-    "asset_path": "assets/vehicles/B618.png"
-  },
-  {
-    "id": "B751C",
-    "brand": "CITROEN",
-    "model_name": "C4 Sedan China (B751)",
-    "project_code": "B751",
-    "architecture": "CAN 2010 / PF2",
-    "filename": "B751C.png",
-    "asset_path": "assets/vehicles/B751C.png"
-  },
-  {
-    "id": "B9_Russie_OV",
-    "brand": "OPEL",
-    "model_name": "Combo / B9 Russia",
-    "project_code": "B9",
-    "architecture": "CAN 2004",
-    "filename": "B9_Russie_OV.png",
-    "asset_path": "assets/vehicles/B9_Russie_OV.png"
-  },
-  {
-    "id": "BERLINGO1",
-    "brand": "CITROEN",
-    "model_name": "BERLINGO1",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "BERLINGO1.png",
-    "asset_path": "assets/vehicles/BERLINGO1.png"
-  },
-  {
-    "id": "BERLINGO2",
-    "brand": "CITROEN",
-    "model_name": "BERLINGO2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "BERLINGO2.png",
-    "asset_path": "assets/vehicles/BERLINGO2.png"
-  },
-  {
-    "id": "BERLINGO2M69",
-    "brand": "CITROEN",
-    "model_name": "BERLINGO2M69",
-    "project_code": "M69",
-    "architecture": "CAN 2004",
-    "filename": "BERLINGO2M69.png",
-    "asset_path": "assets/vehicles/BERLINGO2M69.png"
-  },
-  {
-    "id": "BERLINGOB9",
-    "brand": "CITROEN",
-    "model_name": "BERLINGOB9",
-    "project_code": "B9",
-    "architecture": "CAN 2004",
-    "filename": "BERLINGOB9.png",
-    "asset_path": "assets/vehicles/BERLINGOB9.png"
-  },
-  {
-    "id": "BIPPER",
-    "brand": "PEUGEOT",
-    "model_name": "BIPPER",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "BIPPER.png",
-    "asset_path": "assets/vehicles/BIPPER.png"
-  },
-  {
-    "id": "BOXER1",
-    "brand": "PEUGEOT",
-    "model_name": "BOXER1",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "BOXER1.png",
-    "asset_path": "assets/vehicles/BOXER1.png"
-  },
-  {
-    "id": "BOXER2",
-    "brand": "PEUGEOT",
-    "model_name": "BOXER2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "BOXER2.png",
-    "asset_path": "assets/vehicles/BOXER2.png"
-  },
-  {
-    "id": "BOXER3Euro5",
-    "brand": "PEUGEOT",
-    "model_name": "BOXER3Euro5",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "BOXER3Euro5.png",
-    "asset_path": "assets/vehicles/BOXER3Euro5.png"
-  },
-  {
-    "id": "boxerX250",
-    "brand": "PEUGEOT",
-    "model_name": "boxerX250",
-    "project_code": "X250",
-    "architecture": "CAN 2004",
-    "filename": "boxerX250.png",
-    "asset_path": "assets/vehicles/boxerX250.png"
-  },
-  {
-    "id": "boxerX250M",
-    "brand": "PEUGEOT",
-    "model_name": "boxerX250M",
-    "project_code": "X250",
-    "architecture": "CAN 2004",
-    "filename": "boxerX250M.png",
-    "asset_path": "assets/vehicles/boxerX250M.png"
-  },
-  {
-    "id": "BX",
-    "brand": "CITROEN",
-    "model_name": "BX",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "BX.png",
-    "asset_path": "assets/vehicles/BX.png"
-  },
-  {
-    "id": "BZ3_Chine",
-    "brand": "CITROEN",
-    "model_name": "C3L China (BZ3)",
-    "project_code": "BZ3",
-    "architecture": "CAN 2010",
-    "filename": "BZ3_Chine.png",
-    "asset_path": "assets/vehicles/BZ3_Chine.png"
-  },
-  {
-    "id": "C-ELYSEE",
-    "brand": "CITROEN",
-    "model_name": "C-ELYSEE",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "C-ELYSEE.png",
-    "asset_path": "assets/vehicles/C-ELYSEE.png"
-  },
-  {
-    "id": "C-ELYSEE_4",
-    "brand": "CITROEN",
-    "model_name": "C-ELYSEE 4",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "C-ELYSEE_4.png",
-    "asset_path": "assets/vehicles/C-ELYSEE_4.png"
-  },
-  {
-    "id": "C-ELYSEE_5",
-    "brand": "CITROEN",
-    "model_name": "C-ELYSEE 5",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "C-ELYSEE_5.png",
-    "asset_path": "assets/vehicles/C-ELYSEE_5.png"
-  },
-  {
-    "id": "C-ELYSEEM43",
-    "brand": "CITROEN",
-    "model_name": "C-ELYSEEM43",
-    "project_code": "M43",
-    "architecture": "CAN 2010",
-    "filename": "C-ELYSEEM43.png",
-    "asset_path": "assets/vehicles/C-ELYSEEM43.png"
-  },
-  {
-    "id": "C-QUATRE",
-    "brand": "CITROEN",
-    "model_name": "C-QUATRE",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "C-QUATRE.png",
-    "asset_path": "assets/vehicles/C-QUATRE.png"
-  },
-  {
-    "id": "C-QUATRE_4",
-    "brand": "CITROEN",
-    "model_name": "C-QUATRE 4",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "C-QUATRE_4.png",
-    "asset_path": "assets/vehicles/C-QUATRE_4.png"
-  },
-  {
-    "id": "C-QUATRE_5",
-    "brand": "CITROEN",
-    "model_name": "C-QUATRE 5",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "C-QUATRE_5.png",
-    "asset_path": "assets/vehicles/C-QUATRE_5.png"
-  },
-  {
-    "id": "C-TRIOMPHE",
-    "brand": "CITROEN",
-    "model_name": "C-TRIOMPHE",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "C-TRIOMPHE.png",
-    "asset_path": "assets/vehicles/C-TRIOMPHE.png"
-  },
-  {
-    "id": "C-ZERO",
-    "brand": "CITROEN",
-    "model_name": "C-ZERO",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "C-ZERO.png",
-    "asset_path": "assets/vehicles/C-ZERO.png"
-  },
-  {
-    "id": "C1",
-    "brand": "CITROEN",
-    "model_name": "C1",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C1.png",
-    "asset_path": "assets/vehicles/C1.png"
-  },
-  {
-    "id": "C15",
-    "brand": "CITROEN",
-    "model_name": "C15",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "C15.png",
-    "asset_path": "assets/vehicles/C15.png"
-  },
-  {
-    "id": "C1B4",
-    "brand": "CITROEN",
-    "model_name": "C1B4",
-    "project_code": "B4",
-    "architecture": "CAN 2010",
-    "filename": "C1B4.png",
-    "asset_path": "assets/vehicles/C1B4.png"
-  },
-  {
-    "id": "C2",
-    "brand": "CITROEN",
-    "model_name": "C2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C2.png",
-    "asset_path": "assets/vehicles/C2.png"
-  },
-  {
-    "id": "C2_CHINE",
-    "brand": "CITROEN",
-    "model_name": "C2 CHINE",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C2_CHINE.png",
-    "asset_path": "assets/vehicles/C2_CHINE.png"
-  },
-  {
-    "id": "C3_2",
-    "brand": "CITROEN",
-    "model_name": "C3 2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C3_2.png",
-    "asset_path": "assets/vehicles/C3_2.png"
-  },
-  {
-    "id": "C3_pluriel",
-    "brand": "CITROEN",
-    "model_name": "C3 pluriel",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C3_pluriel.png",
-    "asset_path": "assets/vehicles/C3_pluriel.png"
-  },
-  {
-    "id": "C3A51",
-    "brand": "CITROEN",
-    "model_name": "C3A51",
-    "project_code": "A51",
-    "architecture": "CAN 2004",
-    "filename": "C3A51.png",
-    "asset_path": "assets/vehicles/C3A51.png"
-  },
-  {
-    "id": "C3Ai51",
-    "brand": "CITROEN",
-    "model_name": "C3Ai51",
-    "project_code": "Ai51",
-    "architecture": "CAN 2004",
-    "filename": "C3Ai51.png",
-    "asset_path": "assets/vehicles/C3Ai51.png"
-  },
-  {
-    "id": "C3AIRCROSS",
-    "brand": "CITROEN",
-    "model_name": "C3AIRCROSS",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C3AIRCROSS.png",
-    "asset_path": "assets/vehicles/C3AIRCROSS.png"
-  },
-  {
-    "id": "C3PICASSO",
-    "brand": "CITROEN",
-    "model_name": "C3PICASSO",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C3PICASSO.png",
-    "asset_path": "assets/vehicles/C3PICASSO.png"
-  },
-  {
-    "id": "C3PICASSO_Ai58",
-    "brand": "CITROEN",
-    "model_name": "C3PICASSO Ai58",
-    "project_code": "Ai58",
-    "architecture": "CAN 2004",
-    "filename": "C3PICASSO_Ai58.png",
-    "asset_path": "assets/vehicles/C3PICASSO_Ai58.png"
-  },
-  {
-    "id": "C3R",
-    "brand": "CITROEN",
-    "model_name": "C3R",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C3R.png",
-    "asset_path": "assets/vehicles/C3R.png"
-  },
-  {
-    "id": "C4",
-    "brand": "CITROEN",
-    "model_name": "C4",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C4.png",
-    "asset_path": "assets/vehicles/C4.png"
-  },
-  {
-    "id": "C4AIRCROSS",
-    "brand": "CITROEN",
-    "model_name": "C4AIRCROSS",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C4AIRCROSS.png",
-    "asset_path": "assets/vehicles/C4AIRCROSS.png"
-  },
-  {
-    "id": "C4B7",
-    "brand": "CITROEN",
-    "model_name": "C4B7",
-    "project_code": "B7",
-    "architecture": "CAN 2010",
-    "filename": "C4B7.png",
-    "asset_path": "assets/vehicles/C4B7.png"
-  },
-  {
-    "id": "C4CACTUS",
-    "brand": "CITROEN",
-    "model_name": "C4CACTUS",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "C4CACTUS.png",
-    "asset_path": "assets/vehicles/C4CACTUS.png"
-  },
-  {
-    "id": "C4CACTUSF3",
-    "brand": "CITROEN",
-    "model_name": "C4CACTUSF3",
-    "project_code": "F3",
-    "architecture": "CAN 2010",
-    "filename": "C4CACTUSF3.png",
-    "asset_path": "assets/vehicles/C4CACTUSF3.png"
-  },
-  {
-    "id": "C4L",
-    "brand": "CITROEN",
-    "model_name": "C4L",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C4L.png",
-    "asset_path": "assets/vehicles/C4L.png"
-  },
-  {
-    "id": "C4PICASSO",
-    "brand": "CITROEN",
-    "model_name": "C4PICASSO",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C4PICASSO.png",
-    "asset_path": "assets/vehicles/C4PICASSO.png"
-  },
-  {
-    "id": "C4PICASSOB78",
-    "brand": "CITROEN",
-    "model_name": "C4PICASSOB78",
-    "project_code": "B78",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "C4PICASSOB78.png",
-    "asset_path": "assets/vehicles/C4PICASSOB78.png"
-  },
-  {
-    "id": "C4SEDAN",
-    "brand": "CITROEN",
-    "model_name": "C4SEDAN",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C4SEDAN.png",
-    "asset_path": "assets/vehicles/C4SEDAN.png"
-  },
-  {
-    "id": "C5_1",
-    "brand": "CITROEN",
-    "model_name": "C5 1",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C5_1.png",
-    "asset_path": "assets/vehicles/C5_1.png"
-  },
-  {
-    "id": "C5_2",
-    "brand": "CITROEN",
-    "model_name": "C5 2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C5_2.png",
-    "asset_path": "assets/vehicles/C5_2.png"
-  },
-  {
-    "id": "C5_X7",
-    "brand": "CITROEN",
-    "model_name": "C5 X7",
-    "project_code": "X7",
-    "architecture": "CAN 2004",
-    "filename": "C5_X7.png",
-    "asset_path": "assets/vehicles/C5_X7.png"
-  },
-  {
-    "id": "C6",
-    "brand": "CITROEN",
-    "model_name": "C6",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C6.png",
-    "asset_path": "assets/vehicles/C6.png"
-  },
-  {
-    "id": "C8",
-    "brand": "CITROEN",
-    "model_name": "C8",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C8.png",
-    "asset_path": "assets/vehicles/C8.png"
-  },
-  {
-    "id": "C84C",
-    "brand": "CITROEN",
-    "model_name": "C5 Aircross China (C84)",
-    "project_code": "C84",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "C84C.png",
-    "asset_path": "assets/vehicles/C84C.png"
-  },
-  {
-    "id": "C8_CAN",
-    "brand": "CITROEN",
-    "model_name": "C8 CAN",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "C8_CAN.png",
-    "asset_path": "assets/vehicles/C8_CAN.png"
-  },
-  {
-    "id": "C8_VAN",
-    "brand": "CITROEN",
-    "model_name": "C8 VAN",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "C8_VAN.png",
-    "asset_path": "assets/vehicles/C8_VAN.png"
-  },
-  {
-    "id": "CCROSSER",
-    "brand": "CITROEN",
-    "model_name": "CCROSSER",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "CCROSSER.png",
-    "asset_path": "assets/vehicles/CCROSSER.png"
-  },
-  {
-    "id": "CORSA_F_1_P2JO",
-    "brand": "OPEL",
-    "model_name": "Corsa F (P2JO)",
-    "project_code": "P2JO",
-    "architecture": "CAN 2010 / CMP",
-    "filename": "CORSA_F_1_P2JO.png",
-    "asset_path": "assets/vehicles/CORSA_F_1_P2JO.png"
-  },
-  {
-    "id": "D34",
-    "brand": "DS",
-    "model_name": "DS 3 Crossback (D34)",
-    "project_code": "D34",
-    "architecture": "CAN 2010 / CMP",
-    "filename": "D34.png",
-    "asset_path": "assets/vehicles/D34.png"
-  },
-  {
-    "id": "DS3",
-    "brand": "DS",
-    "model_name": "DS3",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "DS3.png",
-    "asset_path": "assets/vehicles/DS3.png"
-  },
-  {
-    "id": "DS4",
-    "brand": "DS",
-    "model_name": "DS4",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "DS4.png",
-    "asset_path": "assets/vehicles/DS4.png"
-  },
-  {
-    "id": "DS5",
-    "brand": "DS",
-    "model_name": "DS5",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "DS5.png",
-    "asset_path": "assets/vehicles/DS5.png"
-  },
-  {
-    "id": "DS5HY",
-    "brand": "DS",
-    "model_name": "DS5HY",
-    "project_code": "HY",
-    "architecture": "CAN 2010",
-    "filename": "DS5HY.png",
-    "asset_path": "assets/vehicles/DS5HY.png"
-  },
-  {
-    "id": "DS5LS",
-    "brand": "DS",
-    "model_name": "DS5LS",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "DS5LS.png",
-    "asset_path": "assets/vehicles/DS5LS.png"
-  },
-  {
-    "id": "DS6WR",
-    "brand": "DS",
-    "model_name": "DS6WR",
-    "project_code": "",
-    "architecture": "CAN 2010",
-    "filename": "DS6WR.png",
-    "asset_path": "assets/vehicles/DS6WR.png"
-  },
-  {
-    "id": "ELYSEE",
-    "brand": "CITROEN",
-    "model_name": "ELYSEE",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "ELYSEE.png",
-    "asset_path": "assets/vehicles/ELYSEE.png"
-  },
-  {
-    "id": "EVASION",
-    "brand": "CITROEN",
-    "model_name": "EVASION",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "EVASION.png",
-    "asset_path": "assets/vehicles/EVASION.png"
-  },
-  {
-    "id": "EXPERT (K0)",
-    "brand": "PEUGEOT",
-    "model_name": "EXPERT (K0)",
-    "project_code": "K0",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "EXPERT (K0).png",
-    "asset_path": "assets/vehicles/EXPERT (K0).png"
-  },
-  {
-    "id": "EXPERT1",
-    "brand": "PEUGEOT",
-    "model_name": "EXPERT1",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "EXPERT1.png",
-    "asset_path": "assets/vehicles/EXPERT1.png"
-  },
-  {
-    "id": "EXPERT2",
-    "brand": "PEUGEOT",
-    "model_name": "EXPERT2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "EXPERT2.png",
-    "asset_path": "assets/vehicles/EXPERT2.png"
-  },
-  {
-    "id": "FUKANG",
-    "brand": "CITROEN",
-    "model_name": "FUKANG",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "FUKANG.png",
-    "asset_path": "assets/vehicles/FUKANG.png"
-  },
-  {
-    "id": "FUKANG988",
-    "brand": "CITROEN",
-    "model_name": "FUKANG988",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "FUKANG988.png",
-    "asset_path": "assets/vehicles/FUKANG988.png"
+    "asset_path": "assets/vehicles/208.png",
+    "category": "Passenger"
   },
   {
     "id": "G25",
@@ -1149,250 +136,8 @@
     "project_code": "G25",
     "architecture": "CAN 2010",
     "filename": "G25.png",
-    "asset_path": "assets/vehicles/G25.png"
-  },
-  {
-    "id": "G9",
-    "brand": "PEUGEOT",
-    "model_name": "Expert / Jumpy (G9)",
-    "project_code": "G9",
-    "architecture": "CAN 2004",
-    "filename": "G9.png",
-    "asset_path": "assets/vehicles/G9.png"
-  },
-  {
-    "id": "G95_Chine",
-    "brand": "CITROEN",
-    "model_name": "C-Quatre / G95 China",
-    "project_code": "G95",
-    "architecture": "CAN 2010",
-    "filename": "G95_Chine.png",
-    "asset_path": "assets/vehicles/G95_Chine.png"
-  },
-  {
-    "id": "HOGGAR",
-    "brand": "PEUGEOT",
-    "model_name": "HOGGAR",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "HOGGAR.png",
-    "asset_path": "assets/vehicles/HOGGAR.png"
-  },
-  {
-    "id": "ION",
-    "brand": "PEUGEOT",
-    "model_name": "ION",
-    "project_code": "",
-    "architecture": "CAN",
-    "filename": "ION.png",
-    "asset_path": "assets/vehicles/ION.png"
-  },
-  {
-    "id": "JUMPER1",
-    "brand": "CITROEN",
-    "model_name": "JUMPER1",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "JUMPER1.png",
-    "asset_path": "assets/vehicles/JUMPER1.png"
-  },
-  {
-    "id": "JUMPER2",
-    "brand": "CITROEN",
-    "model_name": "JUMPER2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPER2.png",
-    "asset_path": "assets/vehicles/JUMPER2.png"
-  },
-  {
-    "id": "JUMPER3",
-    "brand": "CITROEN",
-    "model_name": "JUMPER3",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPER3.png",
-    "asset_path": "assets/vehicles/JUMPER3.png"
-  },
-  {
-    "id": "JUMPER3Euro5",
-    "brand": "CITROEN",
-    "model_name": "JUMPER3Euro5",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPER3Euro5.png",
-    "asset_path": "assets/vehicles/JUMPER3Euro5.png"
-  },
-  {
-    "id": "JUMPER3M",
-    "brand": "CITROEN",
-    "model_name": "JUMPER3M",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPER3M.png",
-    "asset_path": "assets/vehicles/JUMPER3M.png"
-  },
-  {
-    "id": "JUMPY (K0)",
-    "brand": "CITROEN",
-    "model_name": "JUMPY (K0)",
-    "project_code": "K0",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "JUMPY (K0).png",
-    "asset_path": "assets/vehicles/JUMPY (K0).png"
-  },
-  {
-    "id": "JUMPY1",
-    "brand": "CITROEN",
-    "model_name": "JUMPY1",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "JUMPY1.png",
-    "asset_path": "assets/vehicles/JUMPY1.png"
-  },
-  {
-    "id": "JUMPY2",
-    "brand": "CITROEN",
-    "model_name": "JUMPY2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPY2.png",
-    "asset_path": "assets/vehicles/JUMPY2.png"
-  },
-  {
-    "id": "JUMPY3",
-    "brand": "CITROEN",
-    "model_name": "JUMPY3",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "JUMPY3.png",
-    "asset_path": "assets/vehicles/JUMPY3.png"
-  },
-  {
-    "id": "K0_Vivaro",
-    "brand": "OPEL",
-    "model_name": "Vivaro (K0)",
-    "project_code": "K0",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "K0_Vivaro.png",
-    "asset_path": "assets/vehicles/K0_Vivaro.png"
-  },
-  {
-    "id": "K0_Zafira_Vivaro_Life",
-    "brand": "OPEL",
-    "model_name": "Zafira Life / Vivaro Life (K0)",
-    "project_code": "K0",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "K0_Zafira_Vivaro_Life.png",
-    "asset_path": "assets/vehicles/K0_Zafira_Vivaro_Life.png"
-  },
-  {
-    "id": "K9_AC",
-    "brand": "CITROEN",
-    "model_name": "Berlingo III (K9)",
-    "project_code": "K9",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "K9_AC.png",
-    "asset_path": "assets/vehicles/K9_AC.png"
-  },
-  {
-    "id": "K9_AP",
-    "brand": "PEUGEOT",
-    "model_name": "Rifter / Partner III (K9)",
-    "project_code": "K9",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "K9_AP.png",
-    "asset_path": "assets/vehicles/K9_AP.png"
-  },
-  {
-    "id": "K9_PV_P1VO_Combo_Life",
-    "brand": "OPEL",
-    "model_name": "Combo Life (K9)",
-    "project_code": "K9",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "K9_PV_P1VO_Combo_Life.png",
-    "asset_path": "assets/vehicles/K9_PV_P1VO_Combo_Life.png"
-  },
-  {
-    "id": "KP0",
-    "brand": "PEUGEOT",
-    "model_name": "Pick-Up (KP0)",
-    "project_code": "KP0",
-    "architecture": "CAN 2010",
-    "filename": "KP0.png",
-    "asset_path": "assets/vehicles/KP0.png"
-  },
-  {
-    "id": "KP1",
-    "brand": "PEUGEOT",
-    "model_name": "Landtrek (KP1)",
-    "project_code": "KP1",
-    "architecture": "CAN 2010",
-    "filename": "KP1.png",
-    "asset_path": "assets/vehicles/KP1.png"
-  },
-  {
-    "id": "KP1_PEUGEOT_LANDTREK",
-    "brand": "PEUGEOT",
-    "model_name": "Landtrek (KP1)",
-    "project_code": "KP1",
-    "architecture": "CAN 2010",
-    "filename": "KP1_PEUGEOT_LANDTREK.png",
-    "asset_path": "assets/vehicles/KP1_PEUGEOT_LANDTREK.png"
-  },
-  {
-    "id": "M44Chine",
-    "brand": "PEUGEOT",
-    "model_name": "301 / C-Elysée China (M44)",
-    "project_code": "M44",
-    "architecture": "CAN 2010",
-    "filename": "M44Chine.png",
-    "asset_path": "assets/vehicles/M44Chine.png"
-  },
-  {
-    "id": "mokpi21_e01_500_frei_400x267px",
-    "brand": "OPEL",
-    "model_name": "Mokka B (P1QO)",
-    "project_code": "P1QO",
-    "architecture": "CAN 2010 / CMP",
-    "filename": "mokpi21_e01_500_frei_400x267px.png",
-    "asset_path": "assets/vehicles/mokpi21_e01_500_frei_400x267px.png"
-  },
-  {
-    "id": "NEMO",
-    "brand": "CITROEN",
-    "model_name": "NEMO",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "NEMO.png",
-    "asset_path": "assets/vehicles/NEMO.png"
-  },
-  {
-    "id": "New_2008_GT_P24",
-    "brand": "PEUGEOT",
-    "model_name": "2008 II GT (P24)",
-    "project_code": "P24",
-    "architecture": "CAN 2010 / CMP",
-    "filename": "New_2008_GT_P24.png",
-    "asset_path": "assets/vehicles/New_2008_GT_P24.png"
-  },
-  {
-    "id": "Nouvelle-Citroen-C4",
-    "brand": "CITROEN",
-    "model_name": "C4 III (C41)",
-    "project_code": "C41",
-    "architecture": "CAN 2010 / CMP",
-    "filename": "Nouvelle-Citroen-C4.png",
-    "asset_path": "assets/vehicles/Nouvelle-Citroen-C4.png"
-  },
-  {
-    "id": "OPEL_COMBO_LIFE_2020",
-    "brand": "OPEL",
-    "model_name": "Combo Life 2020 (K9)",
-    "project_code": "K9",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "OPEL_COMBO_LIFE_2020.png",
-    "asset_path": "assets/vehicles/OPEL_COMBO_LIFE_2020.png"
+    "asset_path": "assets/vehicles/G25.png",
+    "category": "Passenger"
   },
   {
     "id": "P21",
@@ -1401,124 +146,98 @@
     "project_code": "P21",
     "architecture": "CAN 2010 / CMP",
     "filename": "P21.png",
-    "asset_path": "assets/vehicles/P21.png"
+    "asset_path": "assets/vehicles/P21.png",
+    "category": "Passenger"
   },
   {
-    "id": "P84",
+    "id": "208_P21",
     "brand": "PEUGEOT",
-    "model_name": "3008 II (P84)",
-    "project_code": "P84",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "P84.png",
-    "asset_path": "assets/vehicles/P84.png"
+    "model_name": "208 P21",
+    "project_code": "P21",
+    "architecture": "CAN 2010",
+    "filename": "208_P21.png",
+    "asset_path": "assets/vehicles/208_P21.png",
+    "category": "Passenger"
   },
   {
-    "id": "P84C",
+    "id": "208(A9)",
     "brand": "PEUGEOT",
-    "model_name": "4008 China (P84C)",
-    "project_code": "P84C",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "P84C.png",
-    "asset_path": "assets/vehicles/P84C.png"
+    "model_name": "208(A9)",
+    "project_code": "A9",
+    "architecture": "CAN 2010",
+    "filename": "208(A9).png",
+    "asset_path": "assets/vehicles/208(A9).png",
+    "category": "Passenger"
   },
   {
-    "id": "P87",
+    "id": "301",
     "brand": "PEUGEOT",
-    "model_name": "5008 II (P87)",
-    "project_code": "P87",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "P87.png",
-    "asset_path": "assets/vehicles/P87.png"
+    "model_name": "301",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "301.png",
+    "asset_path": "assets/vehicles/301.png",
+    "category": "Passenger"
   },
   {
-    "id": "PARTNER1",
+    "id": "306",
     "brand": "PEUGEOT",
-    "model_name": "PARTNER1",
+    "model_name": "306",
     "project_code": "",
     "architecture": "K-Line / VAN",
-    "filename": "PARTNER1.png",
-    "asset_path": "assets/vehicles/PARTNER1.png"
+    "filename": "306.png",
+    "asset_path": "assets/vehicles/306.png",
+    "category": "Passenger"
   },
   {
-    "id": "PARTNER2",
+    "id": "306REMOD",
     "brand": "PEUGEOT",
-    "model_name": "PARTNER2",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "PARTNER2.png",
-    "asset_path": "assets/vehicles/PARTNER2.png"
-  },
-  {
-    "id": "PARTNER2M69",
-    "brand": "PEUGEOT",
-    "model_name": "PARTNER2M69",
-    "project_code": "M69",
-    "architecture": "CAN 2004",
-    "filename": "PARTNER2M69.png",
-    "asset_path": "assets/vehicles/PARTNER2M69.png"
-  },
-  {
-    "id": "PARTNERB9",
-    "brand": "PEUGEOT",
-    "model_name": "PARTNERB9",
-    "project_code": "B9",
-    "architecture": "CAN 2004",
-    "filename": "PARTNERB9.png",
-    "asset_path": "assets/vehicles/PARTNERB9.png"
-  },
-  {
-    "id": "R8",
-    "brand": "PEUGEOT",
-    "model_name": "508 II (R8)",
-    "project_code": "R8",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "R8.png",
-    "asset_path": "assets/vehicles/R8.png"
-  },
-  {
-    "id": "R83C",
-    "brand": "PEUGEOT",
-    "model_name": "508L China (R83C)",
-    "project_code": "R83C",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "R83C.png",
-    "asset_path": "assets/vehicles/R83C.png"
-  },
-  {
-    "id": "RCZ",
-    "brand": "PEUGEOT",
-    "model_name": "RCZ",
-    "project_code": "",
-    "architecture": "CAN 2004",
-    "filename": "RCZ.png",
-    "asset_path": "assets/vehicles/RCZ.png"
-  },
-  {
-    "id": "SAXO",
-    "brand": "CITROEN",
-    "model_name": "SAXO",
+    "model_name": "306 Restyled",
     "project_code": "",
     "architecture": "K-Line / VAN",
-    "filename": "SAXO.png",
-    "asset_path": "assets/vehicles/SAXO.png"
+    "filename": "306REMOD.png",
+    "asset_path": "assets/vehicles/306REMOD.png",
+    "category": "Passenger"
   },
   {
-    "id": "SPACETOURER",
-    "brand": "CITROEN",
-    "model_name": "SPACETOURER",
-    "project_code": "",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "SPACETOURER.png",
-    "asset_path": "assets/vehicles/SPACETOURER.png"
-  },
-  {
-    "id": "TRAVELLER",
+    "id": "307",
     "brand": "PEUGEOT",
-    "model_name": "TRAVELLER",
+    "model_name": "307",
     "project_code": "",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "TRAVELLER.png",
-    "asset_path": "assets/vehicles/TRAVELLER.png"
+    "architecture": "CAN 2004",
+    "filename": "307.png",
+    "asset_path": "assets/vehicles/307.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "307_CAN",
+    "brand": "PEUGEOT",
+    "model_name": "307 CAN",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "307_CAN.png",
+    "asset_path": "assets/vehicles/307_CAN.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "307_VAN",
+    "brand": "PEUGEOT",
+    "model_name": "307 VAN",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "307_VAN.png",
+    "asset_path": "assets/vehicles/307_VAN.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "308",
+    "brand": "PEUGEOT",
+    "model_name": "308",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "308.png",
+    "asset_path": "assets/vehicles/308.png",
+    "category": "Passenger"
   },
   {
     "id": "TX9C",
@@ -1527,7 +246,338 @@
     "project_code": "TX9C",
     "architecture": "CAN 2010 / EMP2",
     "filename": "TX9C.png",
-    "asset_path": "assets/vehicles/TX9C.png"
+    "asset_path": "assets/vehicles/TX9C.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "308S",
+    "brand": "PEUGEOT",
+    "model_name": "308S",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "308S.png",
+    "asset_path": "assets/vehicles/308S.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "308T9",
+    "brand": "PEUGEOT",
+    "model_name": "308T9",
+    "project_code": "T9",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "308T9.png",
+    "asset_path": "assets/vehicles/308T9.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "308TX3",
+    "brand": "PEUGEOT",
+    "model_name": "308TX3",
+    "project_code": "TX3",
+    "architecture": "CAN 2004",
+    "filename": "308TX3.png",
+    "asset_path": "assets/vehicles/308TX3.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "309",
+    "brand": "PEUGEOT",
+    "model_name": "309",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "309.png",
+    "asset_path": "assets/vehicles/309.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "405",
+    "brand": "PEUGEOT",
+    "model_name": "405",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "405.png",
+    "asset_path": "assets/vehicles/405.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "406",
+    "brand": "PEUGEOT",
+    "model_name": "406",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "406.png",
+    "asset_path": "assets/vehicles/406.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "406COUPE",
+    "brand": "PEUGEOT",
+    "model_name": "406 Coupé",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "406COUPE.png",
+    "asset_path": "assets/vehicles/406COUPE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "406RCOUPE",
+    "brand": "PEUGEOT",
+    "model_name": "406 Restyled Coupé",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "406RCOUPE.png",
+    "asset_path": "assets/vehicles/406RCOUPE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "406R",
+    "brand": "PEUGEOT",
+    "model_name": "406R",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "406R.png",
+    "asset_path": "assets/vehicles/406R.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "407",
+    "brand": "PEUGEOT",
+    "model_name": "407",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "407.png",
+    "asset_path": "assets/vehicles/407.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "408",
+    "brand": "PEUGEOT",
+    "model_name": "408",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "408.png",
+    "asset_path": "assets/vehicles/408.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "408T93",
+    "brand": "PEUGEOT",
+    "model_name": "408T93",
+    "project_code": "T93",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "408T93.png",
+    "asset_path": "assets/vehicles/408T93.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "508",
+    "brand": "PEUGEOT",
+    "model_name": "508",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "508.png",
+    "asset_path": "assets/vehicles/508.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "R8",
+    "brand": "PEUGEOT",
+    "model_name": "508 II (R8)",
+    "project_code": "R8",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "R8.png",
+    "asset_path": "assets/vehicles/R8.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "R83C",
+    "brand": "PEUGEOT",
+    "model_name": "508L China (R83C)",
+    "project_code": "R83C",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "R83C.png",
+    "asset_path": "assets/vehicles/R83C.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "605",
+    "brand": "PEUGEOT",
+    "model_name": "605",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "605.png",
+    "asset_path": "assets/vehicles/605.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "607",
+    "brand": "PEUGEOT",
+    "model_name": "607",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "607.png",
+    "asset_path": "assets/vehicles/607.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "607_VAN",
+    "brand": "PEUGEOT",
+    "model_name": "607 VAN",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "607_VAN.png",
+    "asset_path": "assets/vehicles/607_VAN.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "607R",
+    "brand": "PEUGEOT",
+    "model_name": "607R",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "607R.png",
+    "asset_path": "assets/vehicles/607R.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "KP0",
+    "brand": "PEUGEOT",
+    "model_name": "Pick-Up (KP0)",
+    "project_code": "KP0",
+    "architecture": "CAN 2010",
+    "filename": "KP0.png",
+    "asset_path": "assets/vehicles/KP0.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "RCZ",
+    "brand": "PEUGEOT",
+    "model_name": "RCZ",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "RCZ.png",
+    "asset_path": "assets/vehicles/RCZ.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "806",
+    "brand": "PEUGEOT",
+    "model_name": "806",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "806.png",
+    "asset_path": "assets/vehicles/806.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "807",
+    "brand": "PEUGEOT",
+    "model_name": "807",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "807.png",
+    "asset_path": "assets/vehicles/807.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "807_CAN",
+    "brand": "PEUGEOT",
+    "model_name": "807 CAN",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "807_CAN.png",
+    "asset_path": "assets/vehicles/807_CAN.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "807_VAN",
+    "brand": "PEUGEOT",
+    "model_name": "807 VAN",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "807_VAN.png",
+    "asset_path": "assets/vehicles/807_VAN.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "1007",
+    "brand": "PEUGEOT",
+    "model_name": "1007",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "1007.png",
+    "asset_path": "assets/vehicles/1007.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "2008",
+    "brand": "PEUGEOT",
+    "model_name": "2008",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "2008.png",
+    "asset_path": "assets/vehicles/2008.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "A55P",
+    "brand": "PEUGEOT",
+    "model_name": "2008 / A55P",
+    "project_code": "A55P",
+    "architecture": "CAN 2010",
+    "filename": "A55P.png",
+    "asset_path": "assets/vehicles/A55P.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "New_2008_GT_P24",
+    "brand": "PEUGEOT",
+    "model_name": "2008 II GT (P24)",
+    "project_code": "P24",
+    "architecture": "CAN 2010 / CMP",
+    "filename": "New_2008_GT_P24.png",
+    "asset_path": "assets/vehicles/New_2008_GT_P24.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "3008",
+    "brand": "PEUGEOT",
+    "model_name": "3008",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "3008.png",
+    "asset_path": "assets/vehicles/3008.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "P84",
+    "brand": "PEUGEOT",
+    "model_name": "3008 II (P84)",
+    "project_code": "P84",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "P84.png",
+    "asset_path": "assets/vehicles/P84.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "4007",
+    "brand": "PEUGEOT",
+    "model_name": "4007",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "4007.png",
+    "asset_path": "assets/vehicles/4007.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "4008",
+    "brand": "PEUGEOT",
+    "model_name": "4008",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "4008.png",
+    "asset_path": "assets/vehicles/4008.png",
+    "category": "SUV & MPV"
   },
   {
     "id": "veh_4008",
@@ -1536,25 +586,468 @@
     "project_code": "J3",
     "architecture": "CAN",
     "filename": "veh_4008.png",
-    "asset_path": "assets/vehicles/veh_4008.png"
+    "asset_path": "assets/vehicles/veh_4008.png",
+    "category": "SUV & MPV"
   },
   {
-    "id": "veh_C4Aircross",
-    "brand": "CITROEN",
-    "model_name": "C4 Aircross",
-    "project_code": "J3",
-    "architecture": "CAN",
-    "filename": "veh_C4Aircross.png",
-    "asset_path": "assets/vehicles/veh_C4Aircross.png"
+    "id": "P84C",
+    "brand": "PEUGEOT",
+    "model_name": "4008 China (P84C)",
+    "project_code": "P84C",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "P84C.png",
+    "asset_path": "assets/vehicles/P84C.png",
+    "category": "SUV & MPV"
   },
   {
-    "id": "veh_C6",
-    "brand": "CITROEN",
-    "model_name": "C6 (X6)",
-    "project_code": "X6",
+    "id": "5008",
+    "brand": "PEUGEOT",
+    "model_name": "5008",
+    "project_code": "",
     "architecture": "CAN 2004",
-    "filename": "veh_C6.png",
-    "asset_path": "assets/vehicles/veh_C6.png"
+    "filename": "5008.png",
+    "asset_path": "assets/vehicles/5008.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "P87",
+    "brand": "PEUGEOT",
+    "model_name": "5008 II (P87)",
+    "project_code": "P87",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "P87.png",
+    "asset_path": "assets/vehicles/P87.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "BIPPER",
+    "brand": "PEUGEOT",
+    "model_name": "Bipper",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "BIPPER.png",
+    "asset_path": "assets/vehicles/BIPPER.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BOXER1",
+    "brand": "PEUGEOT",
+    "model_name": "Boxer 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "BOXER1.png",
+    "asset_path": "assets/vehicles/BOXER1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BOXER2",
+    "brand": "PEUGEOT",
+    "model_name": "Boxer 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "BOXER2.png",
+    "asset_path": "assets/vehicles/BOXER2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BOXER3Euro5",
+    "brand": "PEUGEOT",
+    "model_name": "Boxer 3Euro5",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "BOXER3Euro5.png",
+    "asset_path": "assets/vehicles/BOXER3Euro5.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "boxerX250",
+    "brand": "PEUGEOT",
+    "model_name": "Boxer X250",
+    "project_code": "X250",
+    "architecture": "CAN 2004",
+    "filename": "boxerX250.png",
+    "asset_path": "assets/vehicles/boxerX250.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "boxerX250M",
+    "brand": "PEUGEOT",
+    "model_name": "Boxer X250M",
+    "project_code": "X250",
+    "architecture": "CAN 2004",
+    "filename": "boxerX250M.png",
+    "asset_path": "assets/vehicles/boxerX250M.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "EXPERT1",
+    "brand": "PEUGEOT",
+    "model_name": "Expert 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "EXPERT1.png",
+    "asset_path": "assets/vehicles/EXPERT1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "EXPERT2",
+    "brand": "PEUGEOT",
+    "model_name": "Expert 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "EXPERT2.png",
+    "asset_path": "assets/vehicles/EXPERT2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "EXPERT (K0)",
+    "brand": "PEUGEOT",
+    "model_name": "Expert (K0)",
+    "project_code": "K0",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "EXPERT (K0).png",
+    "asset_path": "assets/vehicles/EXPERT (K0).png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "G9",
+    "brand": "PEUGEOT",
+    "model_name": "Expert / Jumpy (G9)",
+    "project_code": "G9",
+    "architecture": "CAN 2004",
+    "filename": "G9.png",
+    "asset_path": "assets/vehicles/G9.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "HOGGAR",
+    "brand": "PEUGEOT",
+    "model_name": "HOGGAR",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "HOGGAR.png",
+    "asset_path": "assets/vehicles/HOGGAR.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "KP1",
+    "brand": "PEUGEOT",
+    "model_name": "Landtrek (KP1)",
+    "project_code": "KP1",
+    "architecture": "CAN 2010",
+    "filename": "KP1.png",
+    "asset_path": "assets/vehicles/KP1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "KP1_PEUGEOT_LANDTREK",
+    "brand": "PEUGEOT",
+    "model_name": "Landtrek (KP1)",
+    "project_code": "KP1",
+    "architecture": "CAN 2010",
+    "filename": "KP1_PEUGEOT_LANDTREK.png",
+    "asset_path": "assets/vehicles/KP1_PEUGEOT_LANDTREK.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "PARTNER1",
+    "brand": "PEUGEOT",
+    "model_name": "Partner 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "PARTNER1.png",
+    "asset_path": "assets/vehicles/PARTNER1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "PARTNER2",
+    "brand": "PEUGEOT",
+    "model_name": "Partner 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "PARTNER2.png",
+    "asset_path": "assets/vehicles/PARTNER2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "PARTNER2M69",
+    "brand": "PEUGEOT",
+    "model_name": "Partner 2M69",
+    "project_code": "M69",
+    "architecture": "CAN 2004",
+    "filename": "PARTNER2M69.png",
+    "asset_path": "assets/vehicles/PARTNER2M69.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "PARTNERB9",
+    "brand": "PEUGEOT",
+    "model_name": "Partner B9",
+    "project_code": "B9",
+    "architecture": "CAN 2004",
+    "filename": "PARTNERB9.png",
+    "asset_path": "assets/vehicles/PARTNERB9.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "K9_AP",
+    "brand": "PEUGEOT",
+    "model_name": "Rifter / Partner III (K9)",
+    "project_code": "K9",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "K9_AP.png",
+    "asset_path": "assets/vehicles/K9_AP.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "TRAVELLER",
+    "brand": "PEUGEOT",
+    "model_name": "Traveller",
+    "project_code": "",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "TRAVELLER.png",
+    "asset_path": "assets/vehicles/TRAVELLER.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "508_RXH",
+    "brand": "PEUGEOT",
+    "model_name": "508 RXH",
+    "project_code": "RXH",
+    "architecture": "CAN 2004",
+    "filename": "508_RXH.png",
+    "asset_path": "assets/vehicles/508_RXH.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "3008HY",
+    "brand": "PEUGEOT",
+    "model_name": "3008 Hybrid",
+    "project_code": "HY",
+    "architecture": "CAN 2004",
+    "filename": "3008HY.png",
+    "asset_path": "assets/vehicles/3008HY.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "ION",
+    "brand": "PEUGEOT",
+    "model_name": "ION",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "ION.png",
+    "asset_path": "assets/vehicles/ION.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "M44Chine",
+    "brand": "PEUGEOT",
+    "model_name": "301 / C-Elysée China (M44)",
+    "project_code": "M44",
+    "architecture": "CAN 2010",
+    "filename": "M44Chine.png",
+    "asset_path": "assets/vehicles/M44Chine.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "3008Chine",
+    "brand": "PEUGEOT",
+    "model_name": "3008 (China)",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "3008Chine.png",
+    "asset_path": "assets/vehicles/3008Chine.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "AX",
+    "brand": "CITROEN",
+    "model_name": "AX",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "AX.png",
+    "asset_path": "assets/vehicles/AX.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "BX",
+    "brand": "CITROEN",
+    "model_name": "BX",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "BX.png",
+    "asset_path": "assets/vehicles/BX.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C1",
+    "brand": "CITROEN",
+    "model_name": "C1",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C1.png",
+    "asset_path": "assets/vehicles/C1.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C1B4",
+    "brand": "CITROEN",
+    "model_name": "C1B4",
+    "project_code": "B4",
+    "architecture": "CAN 2010",
+    "filename": "C1B4.png",
+    "asset_path": "assets/vehicles/C1B4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C2",
+    "brand": "CITROEN",
+    "model_name": "C2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C2.png",
+    "asset_path": "assets/vehicles/C2.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C3_2",
+    "brand": "CITROEN",
+    "model_name": "C3 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C3_2.png",
+    "asset_path": "assets/vehicles/C3_2.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "B618",
+    "brand": "CITROEN",
+    "model_name": "C3 III (B618)",
+    "project_code": "B618",
+    "architecture": "CAN 2010 / PF1",
+    "filename": "B618.png",
+    "asset_path": "assets/vehicles/B618.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C3_pluriel",
+    "brand": "CITROEN",
+    "model_name": "C3 pluriel",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C3_pluriel.png",
+    "asset_path": "assets/vehicles/C3_pluriel.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C3A51",
+    "brand": "CITROEN",
+    "model_name": "C3A51",
+    "project_code": "A51",
+    "architecture": "CAN 2004",
+    "filename": "C3A51.png",
+    "asset_path": "assets/vehicles/C3A51.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C3Ai51",
+    "brand": "CITROEN",
+    "model_name": "C3Ai51",
+    "project_code": "Ai51",
+    "architecture": "CAN 2004",
+    "filename": "C3Ai51.png",
+    "asset_path": "assets/vehicles/C3Ai51.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C3R",
+    "brand": "CITROEN",
+    "model_name": "C3R",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C3R.png",
+    "asset_path": "assets/vehicles/C3R.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C4",
+    "brand": "CITROEN",
+    "model_name": "C4",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C4.png",
+    "asset_path": "assets/vehicles/C4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "Nouvelle-Citroen-C4",
+    "brand": "CITROEN",
+    "model_name": "C4 III (C41)",
+    "project_code": "C41",
+    "architecture": "CAN 2010 / CMP",
+    "filename": "Nouvelle-Citroen-C4.png",
+    "asset_path": "assets/vehicles/Nouvelle-Citroen-C4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "B751C",
+    "brand": "CITROEN",
+    "model_name": "C4 Sedan China (B751)",
+    "project_code": "B751",
+    "architecture": "CAN 2010 / PF2",
+    "filename": "B751C.png",
+    "asset_path": "assets/vehicles/B751C.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C4B7",
+    "brand": "CITROEN",
+    "model_name": "C4B7",
+    "project_code": "B7",
+    "architecture": "CAN 2010",
+    "filename": "C4B7.png",
+    "asset_path": "assets/vehicles/C4B7.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C4L",
+    "brand": "CITROEN",
+    "model_name": "C4L",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C4L.png",
+    "asset_path": "assets/vehicles/C4L.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C4SEDAN",
+    "brand": "CITROEN",
+    "model_name": "C4SEDAN",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C4SEDAN.png",
+    "asset_path": "assets/vehicles/C4SEDAN.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C5_1",
+    "brand": "CITROEN",
+    "model_name": "C5 1",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C5_1.png",
+    "asset_path": "assets/vehicles/C5_1.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C5_2",
+    "brand": "CITROEN",
+    "model_name": "C5 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C5_2.png",
+    "asset_path": "assets/vehicles/C5_2.png",
+    "category": "Passenger"
   },
   {
     "id": "X73RR",
@@ -1563,16 +1056,38 @@
     "project_code": "X73",
     "architecture": "CAN 2010",
     "filename": "X73RR.png",
-    "asset_path": "assets/vehicles/X73RR.png"
+    "asset_path": "assets/vehicles/X73RR.png",
+    "category": "Passenger"
   },
   {
-    "id": "X74",
-    "brand": "DS",
-    "model_name": "DS 7 Crossback (X74)",
-    "project_code": "X74",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "X74.png",
-    "asset_path": "assets/vehicles/X74.png"
+    "id": "C5_X7",
+    "brand": "CITROEN",
+    "model_name": "C5 X7",
+    "project_code": "X7",
+    "architecture": "CAN 2004",
+    "filename": "C5_X7.png",
+    "asset_path": "assets/vehicles/C5_X7.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C6",
+    "brand": "CITROEN",
+    "model_name": "C6",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C6.png",
+    "asset_path": "assets/vehicles/C6.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "veh_C6",
+    "brand": "CITROEN",
+    "model_name": "C6 (X6)",
+    "project_code": "X6",
+    "architecture": "CAN 2004",
+    "filename": "veh_C6.png",
+    "asset_path": "assets/vehicles/veh_C6.png",
+    "category": "Passenger"
   },
   {
     "id": "X81C",
@@ -1581,43 +1096,148 @@
     "project_code": "X81",
     "architecture": "CAN 2010 / EMP2",
     "filename": "X81C.png",
-    "asset_path": "assets/vehicles/X81C.png"
+    "asset_path": "assets/vehicles/X81C.png",
+    "category": "Passenger"
   },
   {
-    "id": "X83C",
-    "brand": "DS",
-    "model_name": "DS 9 (X83)",
-    "project_code": "X83",
-    "architecture": "CAN 2010 / EMP2",
-    "filename": "X83C.png",
-    "asset_path": "assets/vehicles/X83C.png"
+    "id": "C-ELYSEE",
+    "brand": "CITROEN",
+    "model_name": "C-Elysée",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "C-ELYSEE.png",
+    "asset_path": "assets/vehicles/C-ELYSEE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-ELYSEE_4",
+    "brand": "CITROEN",
+    "model_name": "C-Elysée 4",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "C-ELYSEE_4.png",
+    "asset_path": "assets/vehicles/C-ELYSEE_4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-ELYSEE_5",
+    "brand": "CITROEN",
+    "model_name": "C-Elysée 5",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "C-ELYSEE_5.png",
+    "asset_path": "assets/vehicles/C-ELYSEE_5.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-QUATRE",
+    "brand": "CITROEN",
+    "model_name": "C-QUATRE",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "C-QUATRE.png",
+    "asset_path": "assets/vehicles/C-QUATRE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-QUATRE_4",
+    "brand": "CITROEN",
+    "model_name": "C-QUATRE 4",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "C-QUATRE_4.png",
+    "asset_path": "assets/vehicles/C-QUATRE_4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-QUATRE_5",
+    "brand": "CITROEN",
+    "model_name": "C-QUATRE 5",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "C-QUATRE_5.png",
+    "asset_path": "assets/vehicles/C-QUATRE_5.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "C-TRIOMPHE",
+    "brand": "CITROEN",
+    "model_name": "C-TRIOMPHE",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "C-TRIOMPHE.png",
+    "asset_path": "assets/vehicles/C-TRIOMPHE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "ELYSEE",
+    "brand": "CITROEN",
+    "model_name": "ELYSEE",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "ELYSEE.png",
+    "asset_path": "assets/vehicles/ELYSEE.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "FUKANG",
+    "brand": "CITROEN",
+    "model_name": "FUKANG",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "FUKANG.png",
+    "asset_path": "assets/vehicles/FUKANG.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "FUKANG988",
+    "brand": "CITROEN",
+    "model_name": "FUKANG988",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "FUKANG988.png",
+    "asset_path": "assets/vehicles/FUKANG988.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "SAXO",
+    "brand": "CITROEN",
+    "model_name": "Saxo",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "SAXO.png",
+    "asset_path": "assets/vehicles/SAXO.png",
+    "category": "Passenger"
   },
   {
     "id": "XANTIA",
     "brand": "CITROEN",
-    "model_name": "XANTIA",
+    "model_name": "Xantia",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XANTIA.png",
-    "asset_path": "assets/vehicles/XANTIA.png"
+    "asset_path": "assets/vehicles/XANTIA.png",
+    "category": "Passenger"
   },
   {
     "id": "XANTIA1",
     "brand": "CITROEN",
-    "model_name": "XANTIA1",
+    "model_name": "Xantia1",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XANTIA1.png",
-    "asset_path": "assets/vehicles/XANTIA1.png"
+    "asset_path": "assets/vehicles/XANTIA1.png",
+    "category": "Passenger"
   },
   {
     "id": "XANTIA2",
     "brand": "CITROEN",
-    "model_name": "XANTIA2",
+    "model_name": "Xantia2",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XANTIA2.png",
-    "asset_path": "assets/vehicles/XANTIA2.png"
+    "asset_path": "assets/vehicles/XANTIA2.png",
+    "category": "Passenger"
   },
   {
     "id": "XM",
@@ -1626,7 +1246,8 @@
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XM.png",
-    "asset_path": "assets/vehicles/XM.png"
+    "asset_path": "assets/vehicles/XM.png",
+    "category": "Passenger"
   },
   {
     "id": "XM_MULTI",
@@ -1635,43 +1256,38 @@
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XM_MULTI.png",
-    "asset_path": "assets/vehicles/XM_MULTI.png"
+    "asset_path": "assets/vehicles/XM_MULTI.png",
+    "category": "Passenger"
   },
   {
     "id": "XSARA",
     "brand": "CITROEN",
-    "model_name": "XSARA",
+    "model_name": "Xsara",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XSARA.png",
-    "asset_path": "assets/vehicles/XSARA.png"
+    "asset_path": "assets/vehicles/XSARA.png",
+    "category": "Passenger"
   },
   {
     "id": "XSARA1",
     "brand": "CITROEN",
-    "model_name": "XSARA1",
+    "model_name": "Xsara1",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XSARA1.png",
-    "asset_path": "assets/vehicles/XSARA1.png"
+    "asset_path": "assets/vehicles/XSARA1.png",
+    "category": "Passenger"
   },
   {
     "id": "XSARA2",
     "brand": "CITROEN",
-    "model_name": "XSARA2",
+    "model_name": "Xsara2",
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "XSARA2.png",
-    "asset_path": "assets/vehicles/XSARA2.png"
-  },
-  {
-    "id": "XSARAPICASSO",
-    "brand": "CITROEN",
-    "model_name": "XSARAPICASSO",
-    "project_code": "",
-    "architecture": "K-Line / VAN",
-    "filename": "XSARAPICASSO.png",
-    "asset_path": "assets/vehicles/XSARAPICASSO.png"
+    "asset_path": "assets/vehicles/XSARA2.png",
+    "category": "Passenger"
   },
   {
     "id": "ZX",
@@ -1680,6 +1296,577 @@
     "project_code": "",
     "architecture": "K-Line / VAN",
     "filename": "ZX.png",
-    "asset_path": "assets/vehicles/ZX.png"
+    "asset_path": "assets/vehicles/ZX.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "A88",
+    "brand": "CITROEN",
+    "model_name": "C3 Aircross (A88)",
+    "project_code": "A88",
+    "architecture": "CAN 2010 / PF1",
+    "filename": "A88.png",
+    "asset_path": "assets/vehicles/A88.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C3AIRCROSS",
+    "brand": "CITROEN",
+    "model_name": "C3AIRCROSS",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C3AIRCROSS.png",
+    "asset_path": "assets/vehicles/C3AIRCROSS.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C3PICASSO",
+    "brand": "CITROEN",
+    "model_name": "C3PICASSO",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C3PICASSO.png",
+    "asset_path": "assets/vehicles/C3PICASSO.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C3PICASSO_Ai58",
+    "brand": "CITROEN",
+    "model_name": "C3PICASSO Ai58",
+    "project_code": "Ai58",
+    "architecture": "CAN 2004",
+    "filename": "C3PICASSO_Ai58.png",
+    "asset_path": "assets/vehicles/C3PICASSO_Ai58.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "veh_C4Aircross",
+    "brand": "CITROEN",
+    "model_name": "C4 Aircross",
+    "project_code": "J3",
+    "architecture": "CAN",
+    "filename": "veh_C4Aircross.png",
+    "asset_path": "assets/vehicles/veh_C4Aircross.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C4AIRCROSS",
+    "brand": "CITROEN",
+    "model_name": "C4AIRCROSS",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C4AIRCROSS.png",
+    "asset_path": "assets/vehicles/C4AIRCROSS.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C4CACTUS",
+    "brand": "CITROEN",
+    "model_name": "C4CACTUS",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "C4CACTUS.png",
+    "asset_path": "assets/vehicles/C4CACTUS.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C4CACTUSF3",
+    "brand": "CITROEN",
+    "model_name": "C4CACTUSF3",
+    "project_code": "F3",
+    "architecture": "CAN 2010",
+    "filename": "C4CACTUSF3.png",
+    "asset_path": "assets/vehicles/C4CACTUSF3.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C4PICASSO",
+    "brand": "CITROEN",
+    "model_name": "C4PICASSO",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C4PICASSO.png",
+    "asset_path": "assets/vehicles/C4PICASSO.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C4PICASSOB78",
+    "brand": "CITROEN",
+    "model_name": "C4PICASSOB78",
+    "project_code": "B78",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "C4PICASSOB78.png",
+    "asset_path": "assets/vehicles/C4PICASSOB78.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C84C",
+    "brand": "CITROEN",
+    "model_name": "C5 Aircross China (C84)",
+    "project_code": "C84",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "C84C.png",
+    "asset_path": "assets/vehicles/C84C.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C8",
+    "brand": "CITROEN",
+    "model_name": "C8",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C8.png",
+    "asset_path": "assets/vehicles/C8.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C8_CAN",
+    "brand": "CITROEN",
+    "model_name": "C8 CAN",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C8_CAN.png",
+    "asset_path": "assets/vehicles/C8_CAN.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "C8_VAN",
+    "brand": "CITROEN",
+    "model_name": "C8 VAN",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "C8_VAN.png",
+    "asset_path": "assets/vehicles/C8_VAN.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "CCROSSER",
+    "brand": "CITROEN",
+    "model_name": "CCROSSER",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "CCROSSER.png",
+    "asset_path": "assets/vehicles/CCROSSER.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "XSARAPICASSO",
+    "brand": "CITROEN",
+    "model_name": "XsaraPICASSO",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "XSARAPICASSO.png",
+    "asset_path": "assets/vehicles/XSARAPICASSO.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "BERLINGO1",
+    "brand": "CITROEN",
+    "model_name": "Berlingo 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "BERLINGO1.png",
+    "asset_path": "assets/vehicles/BERLINGO1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BERLINGO2",
+    "brand": "CITROEN",
+    "model_name": "Berlingo 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "BERLINGO2.png",
+    "asset_path": "assets/vehicles/BERLINGO2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BERLINGO2M69",
+    "brand": "CITROEN",
+    "model_name": "Berlingo 2M69",
+    "project_code": "M69",
+    "architecture": "CAN 2004",
+    "filename": "BERLINGO2M69.png",
+    "asset_path": "assets/vehicles/BERLINGO2M69.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "BERLINGOB9",
+    "brand": "CITROEN",
+    "model_name": "Berlingo B9",
+    "project_code": "B9",
+    "architecture": "CAN 2004",
+    "filename": "BERLINGOB9.png",
+    "asset_path": "assets/vehicles/BERLINGOB9.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "K9_AC",
+    "brand": "CITROEN",
+    "model_name": "Berlingo III (K9)",
+    "project_code": "K9",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "K9_AC.png",
+    "asset_path": "assets/vehicles/K9_AC.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "C15",
+    "brand": "CITROEN",
+    "model_name": "C15",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "C15.png",
+    "asset_path": "assets/vehicles/C15.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPER1",
+    "brand": "CITROEN",
+    "model_name": "Jumper 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "JUMPER1.png",
+    "asset_path": "assets/vehicles/JUMPER1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPER2",
+    "brand": "CITROEN",
+    "model_name": "Jumper 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPER2.png",
+    "asset_path": "assets/vehicles/JUMPER2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPER3",
+    "brand": "CITROEN",
+    "model_name": "Jumper 3",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPER3.png",
+    "asset_path": "assets/vehicles/JUMPER3.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPER3Euro5",
+    "brand": "CITROEN",
+    "model_name": "Jumper 3Euro5",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPER3Euro5.png",
+    "asset_path": "assets/vehicles/JUMPER3Euro5.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPER3M",
+    "brand": "CITROEN",
+    "model_name": "Jumper 3M",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPER3M.png",
+    "asset_path": "assets/vehicles/JUMPER3M.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPY1",
+    "brand": "CITROEN",
+    "model_name": "Jumpy 1",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "JUMPY1.png",
+    "asset_path": "assets/vehicles/JUMPY1.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPY2",
+    "brand": "CITROEN",
+    "model_name": "Jumpy 2",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPY2.png",
+    "asset_path": "assets/vehicles/JUMPY2.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPY3",
+    "brand": "CITROEN",
+    "model_name": "Jumpy 3",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "JUMPY3.png",
+    "asset_path": "assets/vehicles/JUMPY3.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "JUMPY (K0)",
+    "brand": "CITROEN",
+    "model_name": "Jumpy (K0)",
+    "project_code": "K0",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "JUMPY (K0).png",
+    "asset_path": "assets/vehicles/JUMPY (K0).png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "NEMO",
+    "brand": "CITROEN",
+    "model_name": "Nemo",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "NEMO.png",
+    "asset_path": "assets/vehicles/NEMO.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "SPACETOURER",
+    "brand": "CITROEN",
+    "model_name": "SpaceTourer",
+    "project_code": "",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "SPACETOURER.png",
+    "asset_path": "assets/vehicles/SPACETOURER.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "AMI",
+    "brand": "CITROEN",
+    "model_name": "Ami",
+    "project_code": "AMI",
+    "architecture": "CAN / EV",
+    "filename": "AMI.png",
+    "asset_path": "assets/vehicles/AMI.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "C-ZERO",
+    "brand": "CITROEN",
+    "model_name": "C-Zero",
+    "project_code": "",
+    "architecture": "CAN",
+    "filename": "C-ZERO.png",
+    "asset_path": "assets/vehicles/C-ZERO.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "EVASION",
+    "brand": "CITROEN",
+    "model_name": "Evasion",
+    "project_code": "",
+    "architecture": "K-Line / VAN",
+    "filename": "EVASION.png",
+    "asset_path": "assets/vehicles/EVASION.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "C2_CHINE",
+    "brand": "CITROEN",
+    "model_name": "C2 (China)",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "C2_CHINE.png",
+    "asset_path": "assets/vehicles/C2_CHINE.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "BZ3_Chine",
+    "brand": "CITROEN",
+    "model_name": "C3L China (BZ3)",
+    "project_code": "BZ3",
+    "architecture": "CAN 2010",
+    "filename": "BZ3_Chine.png",
+    "asset_path": "assets/vehicles/BZ3_Chine.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "A88Chine",
+    "brand": "CITROEN",
+    "model_name": "C4 Aircross China (A88)",
+    "project_code": "A88",
+    "architecture": "CAN 2010",
+    "filename": "A88Chine.png",
+    "asset_path": "assets/vehicles/A88Chine.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "C-ELYSEEM43",
+    "brand": "CITROEN",
+    "model_name": "C-ElyséeM43",
+    "project_code": "M43",
+    "architecture": "CAN 2010",
+    "filename": "C-ELYSEEM43.png",
+    "asset_path": "assets/vehicles/C-ELYSEEM43.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "G95_Chine",
+    "brand": "CITROEN",
+    "model_name": "C-Quatre / G95 China",
+    "project_code": "G95",
+    "architecture": "CAN 2010",
+    "filename": "G95_Chine.png",
+    "asset_path": "assets/vehicles/G95_Chine.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "DS3",
+    "brand": "DS",
+    "model_name": "DS3",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "DS3.png",
+    "asset_path": "assets/vehicles/DS3.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "DS4",
+    "brand": "DS",
+    "model_name": "DS4",
+    "project_code": "",
+    "architecture": "CAN 2004",
+    "filename": "DS4.png",
+    "asset_path": "assets/vehicles/DS4.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "DS5",
+    "brand": "DS",
+    "model_name": "DS5",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "DS5.png",
+    "asset_path": "assets/vehicles/DS5.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "DS5LS",
+    "brand": "DS",
+    "model_name": "DS5LS",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "DS5LS.png",
+    "asset_path": "assets/vehicles/DS5LS.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "DS6WR",
+    "brand": "DS",
+    "model_name": "DS6WR",
+    "project_code": "",
+    "architecture": "CAN 2010",
+    "filename": "DS6WR.png",
+    "asset_path": "assets/vehicles/DS6WR.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "X83C",
+    "brand": "DS",
+    "model_name": "DS 9 (X83)",
+    "project_code": "X83",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "X83C.png",
+    "asset_path": "assets/vehicles/X83C.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "DS5HY",
+    "brand": "DS",
+    "model_name": "DS5 Hybrid",
+    "project_code": "HY",
+    "architecture": "CAN 2010",
+    "filename": "DS5HY.png",
+    "asset_path": "assets/vehicles/DS5HY.png",
+    "category": "Electric & Hybrid"
+  },
+  {
+    "id": "D34",
+    "brand": "DS",
+    "model_name": "DS 3 Crossback (D34)",
+    "project_code": "D34",
+    "architecture": "CAN 2010 / CMP",
+    "filename": "D34.png",
+    "asset_path": "assets/vehicles/D34.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "X74",
+    "brand": "DS",
+    "model_name": "DS 7 Crossback (X74)",
+    "project_code": "X74",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "X74.png",
+    "asset_path": "assets/vehicles/X74.png",
+    "category": "Regional & Project"
+  },
+  {
+    "id": "CORSA_F_1_P2JO",
+    "brand": "OPEL",
+    "model_name": "Corsa F (P2JO)",
+    "project_code": "P2JO",
+    "architecture": "CAN 2010 / CMP",
+    "filename": "CORSA_F_1_P2JO.png",
+    "asset_path": "assets/vehicles/CORSA_F_1_P2JO.png",
+    "category": "Passenger"
+  },
+  {
+    "id": "mokpi21_e01_500_frei_400x267px",
+    "brand": "OPEL",
+    "model_name": "Mokka B (P1QO)",
+    "project_code": "P1QO",
+    "architecture": "CAN 2010 / CMP",
+    "filename": "mokpi21_e01_500_frei_400x267px.png",
+    "asset_path": "assets/vehicles/mokpi21_e01_500_frei_400x267px.png",
+    "category": "SUV & MPV"
+  },
+  {
+    "id": "OPEL_COMBO_LIFE_2020",
+    "brand": "OPEL",
+    "model_name": "Combo Life 2020 (K9)",
+    "project_code": "K9",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "OPEL_COMBO_LIFE_2020.png",
+    "asset_path": "assets/vehicles/OPEL_COMBO_LIFE_2020.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "K9_PV_P1VO_Combo_Life",
+    "brand": "OPEL",
+    "model_name": "Combo Life (K9)",
+    "project_code": "K9",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "K9_PV_P1VO_Combo_Life.png",
+    "asset_path": "assets/vehicles/K9_PV_P1VO_Combo_Life.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "K0_Vivaro",
+    "brand": "OPEL",
+    "model_name": "Vivaro (K0)",
+    "project_code": "K0",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "K0_Vivaro.png",
+    "asset_path": "assets/vehicles/K0_Vivaro.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "K0_Zafira_Vivaro_Life",
+    "brand": "OPEL",
+    "model_name": "Zafira Life / Vivaro Life (K0)",
+    "project_code": "K0",
+    "architecture": "CAN 2010 / EMP2",
+    "filename": "K0_Zafira_Vivaro_Life.png",
+    "asset_path": "assets/vehicles/K0_Zafira_Vivaro_Life.png",
+    "category": "Vans & Commercial"
+  },
+  {
+    "id": "B9_Russie_OV",
+    "brand": "OPEL",
+    "model_name": "Combo / B9 Russia",
+    "project_code": "B9",
+    "architecture": "CAN 2004",
+    "filename": "B9_Russie_OV.png",
+    "asset_path": "assets/vehicles/B9_Russie_OV.png",
+    "category": "Regional & Project"
   }
 ]

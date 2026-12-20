@@ -6,216 +6,176 @@ import '../../models/diagnostic_models.dart';
 import '../../state/diagnostic_state.dart';
 import '../../theme/workshop_theme.dart';
 
-final _garageSearchQueryProvider = StateProvider<String>((ref) => '');
-final _garageBrandFilterProvider = StateProvider<String>((ref) => 'ALL');
-
 class GarageScreen extends ConsumerWidget {
   const GarageScreen({super.key});
 
-  static const List<({String id, String label})> _brandFilters = [
-    (id: 'ALL', label: 'All'),
-    (id: 'PEUGEOT', label: 'Peugeot'),
-    (id: 'CITROEN', label: 'Citroën'),
-    (id: 'DS', label: 'DS'),
-    (id: 'OPEL', label: 'Opel'),
-  ];
+  Future<void> _openAddCarPicker(BuildContext context, WidgetRef ref) async {
+    final picked = await showDialog<VehicleAsset>(
+      context: context,
+      builder: (_) => const _AddCarPickerDialog(),
+    );
+    if (picked == null) return;
 
-  void _openDamDecoderDialog(BuildContext context, String initialDam) {
+    final created =
+        ref.read(garageVehiclesProvider.notifier).selectOrCreateFromAsset(picked);
+    ref.read(activeGarageVehicleProvider.notifier).state = created;
+    ref.read(selectedVehicleAssetProvider.notifier).state = picked;
+    ref.read(activeDestinationProvider.notifier).state =
+        AppDestination.globalTest;
+  }
+
+  void _openDamDecoderDialog(BuildContext context) {
     showDialog<void>(
       context: context,
-      builder: (_) => _DamDecoderDialog(initialDam: initialDam),
+      builder: (_) => const _DamDecoderDialog(),
     );
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final c = context.workshopColors;
+    final garageVehicles = ref.watch(garageVehiclesProvider);
     final activeVehicle = ref.watch(activeGarageVehicleProvider);
-    final selectedAsset = ref.watch(selectedVehicleAssetProvider);
-    final assetsAsync = ref.watch(vehicleAssetsProvider);
-    final searchQuery = ref.watch(_garageSearchQueryProvider);
-    final brandFilter = ref.watch(_garageBrandFilterProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isWide = constraints.maxWidth >= 720;
-        final horizontalPad = isWide ? 28.0 : 16.0;
+        final isCompact = constraints.maxWidth < 680;
+        final horizontalPadding = isCompact ? 16.0 : 28.0;
+        final gridCols = constraints.maxWidth >= 960
+            ? 3
+            : constraints.maxWidth >= 600
+                ? 2
+                : 1;
 
-        return CustomScrollView(
-          slivers: [
-            SliverPadding(
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // Clean top header
+            Padding(
               padding: EdgeInsets.fromLTRB(
-                horizontalPad,
-                isWide ? 24 : 16,
-                horizontalPad,
+                horizontalPadding,
+                22,
+                horizontalPadding,
                 16,
               ),
-              sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    // Compact single-row active vehicle header
-                    _ActiveVehicleHeader(
-                      vehicle: activeVehicle,
-                      compact: !isWide,
-                      onRunScan: () {
-                        ref.read(activeDestinationProvider.notifier).state =
-                            AppDestination.globalTest;
-                        ref.read(ecuNodesProvider.notifier).startGlobalTest();
-                      },
-                      onOpenDamDecoder: () => _openDamDecoderDialog(
-                        context,
-                        activeVehicle.damCode ?? '1184289',
-                      ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'Garage',
+                          style: Theme.of(context).textTheme.titleLarge,
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          garageVehicles.isEmpty
+                              ? 'Your connected vehicles appear here'
+                              : '${garageVehicles.length} ${garageVehicles.length == 1 ? 'vehicle' : 'vehicles'}',
+                          style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                                color: c.textSecondary,
+                              ),
+                        ),
+                      ],
                     ),
-                    const SizedBox(height: 20),
-
-                    // Brand filter tabs + compact search field on one row
-                    if (isWide)
-                      Row(
-                        children: [
-                          _BrandFilterTabs(
-                            filters: _brandFilters,
-                            selectedId: brandFilter,
-                            onSelect: (id) {
-                              ref
-                                  .read(_garageBrandFilterProvider.notifier)
-                                  .state = id;
-                            },
-                          ),
-                          const Spacer(),
-                          SizedBox(
-                            width: 240,
-                            height: 36,
-                            child: _SearchInput(
-                              onChanged: (v) => ref
-                                  .read(_garageSearchQueryProvider.notifier)
-                                  .state = v,
-                            ),
-                          ),
-                        ],
-                      )
-                    else
-                      Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          SingleChildScrollView(
-                            scrollDirection: Axis.horizontal,
-                            child: _BrandFilterTabs(
-                              filters: _brandFilters,
-                              selectedId: brandFilter,
-                              onSelect: (id) {
-                                ref
-                                    .read(_garageBrandFilterProvider.notifier)
-                                    .state = id;
-                              },
-                            ),
-                          ),
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            height: 38,
-                            child: _SearchInput(
-                              onChanged: (v) => ref
-                                  .read(_garageSearchQueryProvider.notifier)
-                                  .state = v,
-                            ),
-                          ),
-                        ],
-                      ),
-                  ],
-                ),
+                  ),
+                  TextButton(
+                    onPressed: () => _openDamDecoderDialog(context),
+                    child: const Text('DAM Decoder'),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton.icon(
+                    onPressed: () => _openAddCarPicker(context, ref),
+                    icon: const Icon(Icons.add_rounded, size: 18),
+                    label: const Text('Add Car'),
+                  ),
+                ],
               ),
             ),
+            Divider(height: 1, color: c.borderSubtle),
 
-            // Responsive OG DiagBox Vehicle Grid
-            assetsAsync.when(
-              loading: () => const SliverFillRemaining(
-                hasScrollBody: false,
-                child: Center(child: CircularProgressIndicator(strokeWidth: 2)),
-              ),
-              error: (err, _) => SliverToBoxAdapter(
-                child: Padding(
-                  padding: EdgeInsets.symmetric(horizontal: horizontalPad),
-                  child: Text(
-                    'Could not load vehicle catalog: $err',
-                    style: TextStyle(color: c.textSecondary, fontSize: 13),
-                  ),
-                ),
-              ),
-              data: (assets) {
-                final q = searchQuery.trim().toLowerCase();
-                final filtered = assets.where((a) {
-                  if (brandFilter != 'ALL' &&
-                      a.brand.toUpperCase() != brandFilter) {
-                    return false;
-                  }
-                  if (q.isEmpty) return true;
-                  return a.modelName.toLowerCase().contains(q) ||
-                      a.brand.toLowerCase().contains(q) ||
-                      a.projectCode.toLowerCase().contains(q) ||
-                      a.architecture.toLowerCase().contains(q);
-                }).toList();
-
-                if (filtered.isEmpty) {
-                  return SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.all(40),
-                      child: Center(
-                        child: Text(
-                          'No vehicles match "$searchQuery".',
-                          style: Theme.of(context).textTheme.bodySmall,
+            // Body: Empty state OR full-bleed cards of connected cars
+            Expanded(
+              child: garageVehicles.isEmpty
+                  ? Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(32),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              Icons.directions_car_outlined,
+                              size: 44,
+                              color: c.statusMuted,
+                            ),
+                            const SizedBox(height: 14),
+                            Text(
+                              'No cars in your garage yet',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              'Connect an OBD adapter to detect your car automatically, or add one manually.',
+                              textAlign: TextAlign.center,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(color: c.textSecondary),
+                            ),
+                            const SizedBox(height: 20),
+                            FilledButton.icon(
+                              onPressed: () => _openAddCarPicker(context, ref),
+                              icon: const Icon(Icons.add_rounded, size: 18),
+                              label: const Text('Add New Car'),
+                            ),
+                          ],
                         ),
                       ),
-                    ),
-                  );
-                }
-
-                final crossAxisCount = constraints.maxWidth >= 960
-                    ? 4
-                    : constraints.maxWidth >= 640
-                        ? 3
-                        : 2;
-
-                return SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPad,
-                    4,
-                    horizontalPad,
-                    32,
-                  ),
-                  sliver: SliverGrid(
-                    gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                      crossAxisCount: crossAxisCount,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: 1.15,
-                    ),
-                    delegate: SliverChildBuilderDelegate(
-                      (context, index) {
-                        final asset = filtered[index];
-                        final isSelected = selectedAsset?.id == asset.id ||
-                            activeVehicle.imageAssetPath == asset.assetPath;
-                        return _VehicleCard(
-                          asset: asset,
+                    )
+                  : GridView.builder(
+                      padding: EdgeInsets.fromLTRB(
+                        horizontalPadding,
+                        20,
+                        horizontalPadding,
+                        28,
+                      ),
+                      itemCount: garageVehicles.length,
+                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
+                        crossAxisCount: gridCols,
+                        mainAxisSpacing: 14,
+                        crossAxisSpacing: 14,
+                        childAspectRatio: 1.5, // Matches 400x267 OG photos
+                      ),
+                      itemBuilder: (context, index) {
+                        final v = garageVehicles[index];
+                        final isSelected = v.vin == activeVehicle.vin;
+                        return _GarageCarCard(
+                          vehicle: v,
                           selected: isSelected,
-                          onTap: () {
+                          onSelect: () {
+                            ref.read(activeGarageVehicleProvider.notifier).state =
+                                v;
+                            ref.read(activeDestinationProvider.notifier).state =
+                                AppDestination.globalTest;
+                          },
+                          onScan: () {
+                            ref.read(activeGarageVehicleProvider.notifier).state =
+                                v;
+                            ref.read(activeDestinationProvider.notifier).state =
+                                AppDestination.globalTest;
                             ref
-                                .read(selectedVehicleAssetProvider.notifier)
-                                .state = asset;
-                            final garageEntry = ref
+                                .read(ecuNodesProvider.notifier)
+                                .startGlobalTest();
+                          },
+                          onRemove: () {
+                            ref
                                 .read(garageVehiclesProvider.notifier)
-                                .selectOrCreateFromAsset(asset);
-                            ref
-                                .read(activeGarageVehicleProvider.notifier)
-                                .state = garageEntry;
+                                .removeVehicle(v.vin);
                           },
                         );
                       },
-                      childCount: filtered.length,
                     ),
-                  ),
-                );
-              },
             ),
           ],
         );
@@ -224,261 +184,540 @@ class GarageScreen extends ConsumerWidget {
   }
 }
 
-// ---------------------------------------------------------------------------
-// Active Vehicle Compact Header
-// ---------------------------------------------------------------------------
-
-class _ActiveVehicleHeader extends StatelessWidget {
+class _GarageCarCard extends StatefulWidget {
   final GarageVehicle vehicle;
-  final bool compact;
-  final VoidCallback onRunScan;
-  final VoidCallback onOpenDamDecoder;
+  final bool selected;
+  final VoidCallback onSelect;
+  final VoidCallback onScan;
+  final VoidCallback onRemove;
 
-  const _ActiveVehicleHeader({
+  const _GarageCarCard({
     required this.vehicle,
-    required this.compact,
-    required this.onRunScan,
-    required this.onOpenDamDecoder,
+    required this.selected,
+    required this.onSelect,
+    required this.onScan,
+    required this.onRemove,
   });
 
   @override
-  Widget build(BuildContext context) {
-    final c = context.workshopColors;
-
-    final thumbnail = Container(
-      width: 120,
-      height: 72,
-      padding: const EdgeInsets.all(8),
-      decoration: BoxDecoration(
-        color: c.surfaceInset,
-        borderRadius: BorderRadius.circular(8),
-      ),
-      child: _VehicleAssetImage(assetPath: vehicle.imageAssetPath),
-    );
-
-    final titleBlock = Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '${vehicle.make} ${vehicle.model}',
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: Theme.of(context).textTheme.headlineSmall,
-        ),
-        const SizedBox(height: 4),
-        Text(
-          vehicle.vin,
-          maxLines: 1,
-          overflow: TextOverflow.ellipsis,
-          style: monoStyle(
-            fontSize: 12.5,
-            fontWeight: FontWeight.w400,
-            color: c.statusMuted,
-          ),
-        ),
-      ],
-    );
-
-    final actions = Wrap(
-      spacing: 8,
-      runSpacing: 8,
-      crossAxisAlignment: WrapCrossAlignment.center,
-      children: [
-        TextButton(
-          onPressed: onOpenDamDecoder,
-          child: const Text('DAM Decoder'),
-        ),
-        FilledButton(
-          onPressed: onRunScan,
-          child: const Text('Run Scan'),
-        ),
-      ],
-    );
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: c.surfaceCard,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(color: c.borderSubtle),
-      ),
-      child: compact
-          ? Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    thumbnail,
-                    const SizedBox(width: 14),
-                    Expanded(child: titleBlock),
-                  ],
-                ),
-                const SizedBox(height: 12),
-                actions,
-              ],
-            )
-          : Row(
-              children: [
-                thumbnail,
-                const SizedBox(width: 16),
-                Expanded(child: titleBlock),
-                const SizedBox(width: 16),
-                actions,
-              ],
-            ),
-    );
-  }
+  State<_GarageCarCard> createState() => _GarageCarCardState();
 }
 
-// ---------------------------------------------------------------------------
-// Brand Filter Tabs & Search Field
-// ---------------------------------------------------------------------------
-
-class _BrandFilterTabs extends StatelessWidget {
-  final List<({String id, String label})> filters;
-  final String selectedId;
-  final ValueChanged<String> onSelect;
-
-  const _BrandFilterTabs({
-    required this.filters,
-    required this.selectedId,
-    required this.onSelect,
-  });
+class _GarageCarCardState extends State<_GarageCarCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final c = context.workshopColors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        for (final filter in filters) ...[
-          Material(
-            color: filter.id == selectedId ? c.surfaceInset : Colors.transparent,
-            borderRadius: BorderRadius.circular(7),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(7),
-              onTap: () => onSelect(filter.id),
-              child: Padding(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 11, vertical: 7),
-                child: Text(
-                  filter.label,
-                  style: TextStyle(
-                    fontFamily: 'Inter',
-                    fontSize: 13,
-                    fontWeight: filter.id == selectedId
-                        ? FontWeight.w600
-                        : FontWeight.w400,
-                    color: filter.id == selectedId
-                        ? c.textPrimary
-                        : c.textSecondary,
+    final v = widget.vehicle;
+    final hasFaults = v.lastDtcCount > 0;
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onSelect,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(12),
+            border: Border.all(
+              color: widget.selected
+                  ? c.accentCobalt
+                  : (_hovered ? c.textSecondary.withAlpha(110) : c.borderSubtle),
+              width: widget.selected ? 2 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(widget.selected ? 10 : 11),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                // Full-bleed background car photo
+                ColoredBox(
+                  color: c.surfaceInset,
+                  child: AnimatedScale(
+                    scale: _hovered ? 1.035 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: v.imageAssetPath != null
+                        ? Image.asset(
+                            v.imageAssetPath!,
+                            fit: BoxFit.cover,
+                            filterQuality: FilterQuality.medium,
+                            errorBuilder: (_, __, ___) => Center(
+                              child: Icon(
+                                Icons.directions_car_outlined,
+                                color: c.statusMuted,
+                                size: 40,
+                              ),
+                            ),
+                          )
+                        : Center(
+                            child: Icon(
+                              Icons.directions_car_outlined,
+                              color: c.statusMuted,
+                              size: 40,
+                            ),
+                          ),
                   ),
                 ),
-              ),
+
+                // Smooth bottom gradient scrim
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.32, 0.72, 1.0],
+                      colors: [
+                        Color(0x22000000),
+                        Color(0xA6000000),
+                        Color(0xE6000000),
+                      ],
+                    ),
+                  ),
+                ),
+
+                // Top-right quick actions
+                Positioned(
+                  top: 8,
+                  right: 8,
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      if (_hovered || widget.selected) ...[
+                        _OverlayIconButton(
+                          tooltip: 'Scan vehicle',
+                          icon: Icons.radar_rounded,
+                          onPressed: widget.onScan,
+                        ),
+                        const SizedBox(width: 6),
+                        _OverlayIconButton(
+                          tooltip: 'Remove from garage',
+                          icon: Icons.close_rounded,
+                          onPressed: widget.onRemove,
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+
+                // Bottom info overlay
+                Positioned(
+                  left: 14,
+                  right: 14,
+                  bottom: 12,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Row(
+                        children: [
+                          Expanded(
+                            child: Text(
+                              '${v.make} ${v.model}',
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontSize: 15,
+                                fontWeight: FontWeight.w600,
+                                color: Colors.white,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 8),
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: hasFaults ? c.statusFault : c.statusOk,
+                            ),
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            hasFaults ? '${v.lastDtcCount} faults' : 'OK',
+                            style: monoStyle(
+                              fontSize: 11,
+                              color: Colors.white.withAlpha(220),
+                            ),
+                          ),
+                        ],
+                      ),
+                      const SizedBox(height: 3),
+                      Text(
+                        '${v.vin} · ${v.architecture}',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: monoStyle(
+                          fontSize: 11,
+                          color: Colors.white.withAlpha(180),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
             ),
           ),
-          const SizedBox(width: 2),
-        ],
-      ],
+        ),
+      ),
     );
   }
 }
 
-class _SearchInput extends StatelessWidget {
-  final ValueChanged<String> onChanged;
+class _OverlayIconButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final VoidCallback onPressed;
 
-  const _SearchInput({required this.onChanged});
+  const _OverlayIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.onPressed,
+  });
 
   @override
   Widget build(BuildContext context) {
-    final c = context.workshopColors;
-    return TextField(
-      onChanged: onChanged,
-      style: TextStyle(fontSize: 13, color: c.textPrimary),
-      decoration: InputDecoration(
-        hintText: 'Search models...',
-        prefixIcon: Icon(
-          Icons.search_rounded,
-          size: 17,
-          color: c.statusMuted,
+    return Tooltip(
+      message: tooltip,
+      child: Material(
+        color: const Color(0x99000000),
+        shape: const CircleBorder(),
+        child: InkWell(
+          customBorder: const CircleBorder(),
+          onTap: onPressed,
+          child: Padding(
+            padding: const EdgeInsets.all(6),
+            child: Icon(icon, size: 15, color: Colors.white),
+          ),
         ),
-        prefixIconConstraints: const BoxConstraints(minWidth: 36, minHeight: 36),
-        contentPadding: const EdgeInsets.symmetric(horizontal: 10, vertical: 0),
-        isDense: true,
       ),
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// Minimal Vehicle Card
+// Add New Car Catalog Picker Modal (Full-Bleed Categorized OG DiagBox Grid)
 // ---------------------------------------------------------------------------
 
-class _VehicleCard extends StatelessWidget {
-  final VehicleAsset asset;
-  final bool selected;
-  final VoidCallback onTap;
+class _AddCarPickerDialog extends ConsumerStatefulWidget {
+  const _AddCarPickerDialog();
 
-  const _VehicleCard({
-    required this.asset,
-    required this.selected,
-    required this.onTap,
-  });
+  @override
+  ConsumerState<_AddCarPickerDialog> createState() =>
+      _AddCarPickerDialogState();
+}
+
+class _AddCarPickerDialogState extends ConsumerState<_AddCarPickerDialog> {
+  String _selectedBrand = 'PEUGEOT';
+  String _selectedCategory = 'ALL';
+  String _searchQuery = '';
+  final TextEditingController _searchController = TextEditingController();
+
+  static const _brands = <(String key, String label)>[
+    ('PEUGEOT', 'Peugeot'),
+    ('CITROEN', 'Citroën'),
+    ('DS', 'DS'),
+    ('OPEL', 'Opel'),
+    ('ALL', 'All'),
+  ];
+
+  static const _categories = <(String key, String label)>[
+    ('ALL', 'All'),
+    ('Passenger', 'Passenger'),
+    ('SUV & MPV', 'SUV & MPV'),
+    ('Vans & Commercial', 'Vans'),
+    ('Electric & Hybrid', 'EV & Hybrid'),
+    ('Regional & Project', 'Regional'),
+  ];
+
+  static const _categoryOrder = <String>[
+    'Passenger',
+    'SUV & MPV',
+    'Vans & Commercial',
+    'Electric & Hybrid',
+    'Regional & Project',
+  ];
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final c = context.workshopColors;
-    final subtitle = asset.projectCode.isNotEmpty
-        ? '${asset.projectCode} · ${asset.architecture}'
-        : asset.architecture;
+    final assetsAsync = ref.watch(vehicleAssetsProvider);
+    final screen = MediaQuery.sizeOf(context);
+    final dialogWidth = (screen.width - 48).clamp(320.0, 960.0);
+    final dialogHeight = (screen.height - 64).clamp(420.0, 740.0);
+    final cols = dialogWidth >= 820
+        ? 4
+        : dialogWidth >= 560
+            ? 3
+            : 2;
 
-    return InkWell(
-      borderRadius: BorderRadius.circular(10),
-      onTap: onTap,
-      child: Container(
-        padding: const EdgeInsets.all(10),
-        decoration: BoxDecoration(
-          color: c.surfaceCard,
-          borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: selected ? c.accentCobalt : c.borderSubtle,
-            width: 1,
-          ),
-        ),
+    return Dialog(
+      backgroundColor: c.surfaceCard,
+      insetPadding: const EdgeInsets.all(24),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(14),
+        side: BorderSide(color: c.borderSubtle),
+      ),
+      child: SizedBox(
+        width: dialogWidth,
+        height: dialogHeight,
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Expanded(
-              child: Container(
-                width: double.infinity,
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: c.surfaceInset,
-                  borderRadius: BorderRadius.circular(7),
-                ),
-                child: _VehicleAssetImage(assetPath: asset.assetPath),
+            // Modal header
+            Padding(
+              padding: const EdgeInsets.fromLTRB(20, 16, 12, 12),
+              child: Row(
+                children: [
+                  Text(
+                    'Select Vehicle',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  IconButton(
+                    icon: const Icon(Icons.close_rounded, size: 20),
+                    onPressed: () => Navigator.of(context).pop(),
+                  ),
+                ],
               ),
             ),
-            const SizedBox(height: 10),
-            Text(
-              asset.modelName,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                    fontWeight: FontWeight.w500,
-                    fontSize: 13.5,
+
+            // Brand tabs + Search
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(
+                      scrollDirection: Axis.horizontal,
+                      child: Row(
+                        children: [
+                          for (final b in _brands) ...[
+                            InkWell(
+                              borderRadius: BorderRadius.circular(7),
+                              onTap: () =>
+                                  setState(() => _selectedBrand = b.$1),
+                              child: Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 11,
+                                  vertical: 6,
+                                ),
+                                decoration: BoxDecoration(
+                                  color: _selectedBrand == b.$1
+                                      ? c.surfaceInset
+                                      : Colors.transparent,
+                                  borderRadius: BorderRadius.circular(7),
+                                ),
+                                child: Text(
+                                  b.$2,
+                                  style: TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: _selectedBrand == b.$1
+                                        ? FontWeight.w600
+                                        : FontWeight.w500,
+                                    color: _selectedBrand == b.$1
+                                        ? c.textPrimary
+                                        : c.textSecondary,
+                                  ),
+                                ),
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                          ],
+                        ],
+                      ),
+                    ),
                   ),
+                  const SizedBox(width: 12),
+                  SizedBox(
+                    width: dialogWidth < 520 ? 140 : 210,
+                    child: TextField(
+                      controller: _searchController,
+                      onChanged: (v) => setState(() => _searchQuery = v),
+                      style: const TextStyle(fontSize: 13),
+                      decoration: InputDecoration(
+                        hintText: 'Search...',
+                        prefixIcon: const Icon(Icons.search_rounded, size: 16),
+                        suffixIcon: _searchQuery.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.close_rounded, size: 15),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  setState(() => _searchQuery = '');
+                                },
+                              )
+                            : null,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
             ),
-            const SizedBox(height: 2),
-            Text(
-              subtitle,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: monoStyle(
-                fontSize: 11,
-                fontWeight: FontWeight.w400,
-                color: c.statusMuted,
+            const SizedBox(height: 8),
+
+            // Category underline tabs
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20),
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (final cat in _categories) ...[
+                      InkWell(
+                        borderRadius: BorderRadius.circular(6),
+                        onTap: () =>
+                            setState(() => _selectedCategory = cat.$1),
+                        child: Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 6,
+                          ),
+                          decoration: BoxDecoration(
+                            border: Border(
+                              bottom: BorderSide(
+                                color: _selectedCategory == cat.$1
+                                    ? c.accentCobalt
+                                    : Colors.transparent,
+                                width: 2,
+                              ),
+                            ),
+                          ),
+                          child: Text(
+                            cat.$2,
+                            style: TextStyle(
+                              fontSize: 12,
+                              fontWeight: _selectedCategory == cat.$1
+                                  ? FontWeight.w600
+                                  : FontWeight.w500,
+                              color: _selectedCategory == cat.$1
+                                  ? c.textPrimary
+                                  : c.statusMuted,
+                            ),
+                          ),
+                        ),
+                      ),
+                      const SizedBox(width: 6),
+                    ],
+                  ],
+                ),
+              ),
+            ),
+            Divider(height: 1, color: c.borderSubtle),
+
+            // Categorized full-bleed photo grid
+            Expanded(
+              child: assetsAsync.when(
+                loading: () =>
+                    const Center(child: CircularProgressIndicator()),
+                error: (_, __) =>
+                    const Center(child: Text('Failed to load vehicle catalog')),
+                data: (assets) {
+                  final q = _searchQuery.trim().toLowerCase();
+                  final filtered = assets.where((v) {
+                    if (_selectedBrand != 'ALL' && v.brand != _selectedBrand) {
+                      return false;
+                    }
+                    if (_selectedCategory != 'ALL' &&
+                        v.category != _selectedCategory) {
+                      return false;
+                    }
+                    if (q.isEmpty) return true;
+                    return v.modelName.toLowerCase().contains(q) ||
+                        v.projectCode.toLowerCase().contains(q) ||
+                        v.brand.toLowerCase().contains(q) ||
+                        v.category.toLowerCase().contains(q);
+                  }).toList();
+
+                  if (filtered.isEmpty) {
+                    return Center(
+                      child: Text(
+                        'No vehicles match "$_searchQuery"',
+                        style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                              color: c.textSecondary,
+                            ),
+                      ),
+                    );
+                  }
+
+                  final sections = <(String title, List<VehicleAsset> items)>[];
+                  if (_selectedCategory == 'ALL' && q.isEmpty) {
+                    for (final cat in _categoryOrder) {
+                      final group =
+                          filtered.where((v) => v.category == cat).toList();
+                      if (group.isNotEmpty) {
+                        sections.add((cat, group));
+                      }
+                    }
+                  } else {
+                    sections.add(('', filtered));
+                  }
+
+                  return ListView.builder(
+                    padding: const EdgeInsets.fromLTRB(20, 16, 20, 20),
+                    itemCount: sections.length,
+                    itemBuilder: (context, sectionIdx) {
+                      final section = sections[sectionIdx];
+                      return Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          if (section.$1.isNotEmpty) ...[
+                            if (sectionIdx > 0) const SizedBox(height: 20),
+                            Row(
+                              children: [
+                                Text(
+                                  section.$1,
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.w600),
+                                ),
+                                const SizedBox(width: 8),
+                                Text(
+                                  '${section.$2.length}',
+                                  style: monoStyle(
+                                    fontSize: 11.5,
+                                    color: c.statusMuted,
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                          ],
+                          GridView.builder(
+                            shrinkWrap: true,
+                            physics: const NeverScrollableScrollPhysics(),
+                            itemCount: section.$2.length,
+                            gridDelegate:
+                                SliverGridDelegateWithFixedCrossAxisCount(
+                              crossAxisCount: cols,
+                              mainAxisSpacing: 10,
+                              crossAxisSpacing: 10,
+                              childAspectRatio: 1.5,
+                            ),
+                            itemBuilder: (context, idx) {
+                              final item = section.$2[idx];
+                              return _FullBleedCatalogCard(
+                                asset: item,
+                                showBrand: _selectedBrand == 'ALL',
+                                onTap: () => Navigator.of(context).pop(item),
+                              );
+                            },
+                          ),
+                        ],
+                      );
+                    },
+                  );
+                },
               ),
             ),
           ],
@@ -488,51 +727,140 @@ class _VehicleCard extends StatelessWidget {
   }
 }
 
-class _VehicleAssetImage extends StatelessWidget {
-  final String? assetPath;
+class _FullBleedCatalogCard extends StatefulWidget {
+  final VehicleAsset asset;
+  final bool showBrand;
+  final VoidCallback onTap;
 
-  const _VehicleAssetImage({required this.assetPath});
+  const _FullBleedCatalogCard({
+    required this.asset,
+    required this.showBrand,
+    required this.onTap,
+  });
+
+  @override
+  State<_FullBleedCatalogCard> createState() => _FullBleedCatalogCardState();
+}
+
+class _FullBleedCatalogCardState extends State<_FullBleedCatalogCard> {
+  bool _hovered = false;
 
   @override
   Widget build(BuildContext context) {
     final c = context.workshopColors;
-    if (assetPath == null || assetPath!.isEmpty) {
-      return Center(
-        child: Icon(Icons.directions_car_outlined, size: 36, color: c.statusMuted),
-      );
-    }
-    return Image.asset(
-      assetPath!,
-      fit: BoxFit.contain,
-      filterQuality: FilterQuality.medium,
-      errorBuilder: (_, __, ___) => Center(
-        child: Icon(Icons.directions_car_outlined, size: 32, color: c.statusMuted),
+    final subtitleParts = <String>[
+      if (widget.showBrand) widget.asset.brand,
+      if (widget.asset.projectCode.isNotEmpty) widget.asset.projectCode,
+      if (widget.asset.architecture.isNotEmpty) widget.asset.architecture,
+    ];
+
+    return MouseRegion(
+      cursor: SystemMouseCursors.click,
+      onEnter: (_) => setState(() => _hovered = true),
+      onExit: (_) => setState(() => _hovered = false),
+      child: GestureDetector(
+        onTap: widget.onTap,
+        child: AnimatedContainer(
+          duration: const Duration(milliseconds: 140),
+          decoration: BoxDecoration(
+            borderRadius: BorderRadius.circular(10),
+            border: Border.all(
+              color: _hovered ? c.accentCobalt : c.borderSubtle,
+              width: _hovered ? 1.5 : 1,
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(9),
+            child: Stack(
+              fit: StackFit.expand,
+              children: [
+                ColoredBox(
+                  color: c.surfaceInset,
+                  child: AnimatedScale(
+                    scale: _hovered ? 1.04 : 1.0,
+                    duration: const Duration(milliseconds: 180),
+                    curve: Curves.easeOut,
+                    child: Image.asset(
+                      widget.asset.assetPath,
+                      fit: BoxFit.cover,
+                      filterQuality: FilterQuality.medium,
+                      errorBuilder: (_, __, ___) => Center(
+                        child: Icon(
+                          Icons.directions_car_outlined,
+                          color: c.statusMuted,
+                          size: 32,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+                const DecoratedBox(
+                  decoration: BoxDecoration(
+                    gradient: LinearGradient(
+                      begin: Alignment.topCenter,
+                      end: Alignment.bottomCenter,
+                      stops: [0.38, 0.78, 1.0],
+                      colors: [
+                        Colors.transparent,
+                        Color(0xA6000000),
+                        Color(0xE0000000),
+                      ],
+                    ),
+                  ),
+                ),
+                Positioned(
+                  left: 10,
+                  right: 10,
+                  bottom: 8,
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        widget.asset.modelName,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: const TextStyle(
+                          fontSize: 13,
+                          fontWeight: FontWeight.w600,
+                          color: Colors.white,
+                          height: 1.15,
+                        ),
+                      ),
+                      if (subtitleParts.isNotEmpty) ...[
+                        const SizedBox(height: 2),
+                        Text(
+                          subtitleParts.join(' · '),
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: monoStyle(
+                            fontSize: 10,
+                            color: Colors.white.withAlpha(185),
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
       ),
     );
   }
 }
 
-// ---------------------------------------------------------------------------
-// DAM / OPR Decoder Modal Dialog
-// ---------------------------------------------------------------------------
-
 class _DamDecoderDialog extends StatefulWidget {
-  final String initialDam;
-
-  const _DamDecoderDialog({required this.initialDam});
+  const _DamDecoderDialog();
 
   @override
   State<_DamDecoderDialog> createState() => _DamDecoderDialogState();
 }
 
 class _DamDecoderDialogState extends State<_DamDecoderDialog> {
-  late final TextEditingController _controller;
-
-  @override
-  void initState() {
-    super.initState();
-    _controller = TextEditingController(text: widget.initialDam);
-  }
+  final TextEditingController _controller =
+      TextEditingController(text: '1184289');
 
   @override
   void dispose() {
@@ -546,122 +874,73 @@ class _DamDecoderDialogState extends State<_DamDecoderDialog> {
     final decoded = damDecoder(_controller.text);
     final dateFmt = DateFormat('d MMM yyyy');
 
-    return Dialog(
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(maxWidth: 400),
-        child: Padding(
-          padding: const EdgeInsets.all(20),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'DAM / OPR Decoder',
-                style: Theme.of(context).textTheme.titleMedium,
+    return AlertDialog(
+      title: const Text('PSA DAM / OPR Decoder'),
+      content: SizedBox(
+        width: 360,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(
+              '5-digit OPR + optional 2-character plant code from the B-pillar sticker.',
+              style: Theme.of(context).textTheme.bodySmall,
+            ),
+            const SizedBox(height: 12),
+            TextField(
+              controller: _controller,
+              autofocus: true,
+              style: monoStyle(fontSize: 14, color: c.textPrimary),
+              onChanged: (_) => setState(() {}),
+              decoration: const InputDecoration(
+                hintText: 'e.g. 11842 89',
               ),
-              const SizedBox(height: 4),
-              Text(
-                'Enter the 5-digit OPR number and optional 2-character plant code from the B-pillar sticker.',
-                style: Theme.of(context).textTheme.bodySmall,
-              ),
-              const SizedBox(height: 14),
-              TextField(
-                controller: _controller,
-                autofocus: true,
-                style: monoStyle(fontSize: 14, color: c.textPrimary),
-                onChanged: (_) => setState(() {}),
-                decoration: const InputDecoration(
-                  hintText: 'e.g. 11842 89',
-                  isDense: true,
+            ),
+            const SizedBox(height: 14),
+            if (decoded != null)
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surfaceInset,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.borderSubtle),
                 ),
-              ),
-              const SizedBox(height: 12),
-              if (decoded != null)
-                Container(
-                  width: double.infinity,
-                  padding: const EdgeInsets.all(12),
-                  decoration: BoxDecoration(
-                    color: c.surfaceInset,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: c.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        children: [
-                          Text(
-                            'OPR ${decoded.oprNumber}',
-                            style: monoStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.w600,
-                              color: c.textPrimary,
-                            ),
-                          ),
-                          const SizedBox(width: 12),
-                          Text(
-                            dateFmt.format(decoded.buildDate),
-                            style: monoStyle(
-                              fontSize: 12,
-                              color: c.textSecondary,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(
-                        decoded.factoryName,
-                        style: Theme.of(context).textTheme.bodySmall,
-                      ),
-                    ],
-                  ),
-                )
-              else
-                Text(
-                  'Expected 4–5 digits + optional 2-char factory code.',
-                  style: Theme.of(context)
-                      .textTheme
-                      .bodySmall
-                      ?.copyWith(color: c.statusWarn),
-                ),
-              const SizedBox(height: 10),
-              Row(
-                children: [
-                  for (final sample in const ['11842 89', '09612 88', '14510 CJ'])
-                    Padding(
-                      padding: const EdgeInsets.only(right: 6),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () {
-                          _controller.text = sample;
-                          setState(() {});
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 6,
-                            vertical: 4,
-                          ),
-                          child: Text(
-                            sample,
-                            style: monoStyle(
-                              fontSize: 11,
-                              color: c.statusMuted,
-                            ),
-                          ),
-                        ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dateFmt.format(decoded.buildDate),
+                      style: monoStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
                       ),
                     ),
-                  const Spacer(),
-                  TextButton(
-                    onPressed: () => Navigator.of(context).pop(),
-                    child: const Text('Close'),
-                  ),
-                ],
+                    const SizedBox(height: 4),
+                    Text(
+                      'OPR ${decoded.oprNumber} · ${decoded.factoryName}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: c.textSecondary,
+                          ),
+                    ),
+                  ],
+                ),
+              )
+            else
+              Text(
+                'Enter 5 digits (e.g. 1132089)',
+                style: Theme.of(context).textTheme.bodySmall,
               ),
-            ],
-          ),
+          ],
         ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Close'),
+        ),
+      ],
     );
   }
 }

@@ -9,6 +9,44 @@ import 'bus_topology_painter.dart';
 /// Defaults to `false` (Clean ECU Table); `true` shows [BusTopologyView].
 final _isTopologyViewProvider = StateProvider<bool>((ref) => false);
 
+/// Selected computer category filter (`ALL`, `Powertrain`, `Chassis & Safety`,
+/// `Body & Comfort`, `Infotainment & Assist`).
+final _ecuCategoryFilterProvider = StateProvider<String>((ref) => 'ALL');
+
+String _ecuCategoryFor(EcuNode ecu) {
+  final f = ecu.family.toLowerCase();
+  final id = ecu.id.toLowerCase();
+  if (f.contains('powertrain') ||
+      f.contains('engine') ||
+      f.contains('gearbox') ||
+      id.contains('edc') ||
+      id.contains('ecm') ||
+      id.contains('tcm') ||
+      id.contains('bva')) {
+    return 'Powertrain';
+  }
+  if (f.contains('chassis') ||
+      f.contains('safety') ||
+      f.contains('braking') ||
+      f.contains('steering') ||
+      id.contains('abs') ||
+      id.contains('esp') ||
+      id.contains('airbag') ||
+      id.contains('dae')) {
+    return 'Chassis & Safety';
+  }
+  if (f.contains('infotainment') ||
+      f.contains('telematics') ||
+      f.contains('assist') ||
+      f.contains('audio') ||
+      id.contains('radio') ||
+      id.contains('aas') ||
+      id.contains('bsr')) {
+    return 'Infotainment & Assist';
+  }
+  return 'Body & Comfort';
+}
+
 class GlobalTestScreen extends ConsumerWidget {
   const GlobalTestScreen({super.key});
 
@@ -133,7 +171,20 @@ class GlobalTestScreen extends ConsumerWidget {
     final progress = ref.watch(globalTestProgressProvider);
     final selectedEcuId = ref.watch(selectedEcuIdProvider);
     final isTopology = ref.watch(_isTopologyViewProvider);
+    final selectedCategory = ref.watch(_ecuCategoryFilterProvider);
     final adapter = ref.watch(activeAdapterProvider);
+    final activeVehicle = ref.watch(activeGarageVehicleProvider);
+
+    const categories = <String>[
+      'ALL',
+      'Powertrain',
+      'Chassis & Safety',
+      'Body & Comfort',
+      'Infotainment & Assist',
+    ];
+    final filteredEcus = selectedCategory == 'ALL'
+        ? ecus
+        : ecus.where((e) => _ecuCategoryFor(e) == selectedCategory).toList();
 
     final presentCount =
         ecus.where((e) => e.status == EcuScanStatus.present).length;
@@ -175,22 +226,56 @@ class GlobalTestScreen extends ConsumerWidget {
             alignment: WrapAlignment.spaceBetween,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              Row(
+              Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.baseline,
-                textBaseline: TextBaseline.alphabetic,
                 children: [
-                  Text(
-                    'Global Test',
-                    style: Theme.of(context).textTheme.headlineSmall,
-                  ),
-                  const SizedBox(width: 14),
-                  Text(
-                    '$presentCount / ${ecus.length} responding · $totalDtcs ${totalDtcs == 1 ? 'fault' : 'faults'}',
-                    style: monoStyle(
-                      fontSize: 12.5,
-                      color: wc.textSecondary,
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => ref
+                        .read(activeDestinationProvider.notifier)
+                        .state = AppDestination.garage,
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 2),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Icon(
+                            Icons.arrow_back_rounded,
+                            size: 14,
+                            color: wc.textSecondary,
+                          ),
+                          const SizedBox(width: 5),
+                          Text(
+                            'Garage · ${activeVehicle.make} ${activeVehicle.model}',
+                            style: TextStyle(
+                              fontSize: 12,
+                              color: wc.textSecondary,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
+                  ),
+                  const SizedBox(height: 4),
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.baseline,
+                    textBaseline: TextBaseline.alphabetic,
+                    children: [
+                      Text(
+                        'Computers',
+                        style: Theme.of(context).textTheme.headlineSmall,
+                      ),
+                      const SizedBox(width: 14),
+                      Text(
+                        '$presentCount / ${ecus.length} responding · $totalDtcs ${totalDtcs == 1 ? 'fault' : 'faults'}',
+                        style: monoStyle(
+                          fontSize: 12.5,
+                          color: wc.textSecondary,
+                        ),
+                      ),
+                    ],
                   ),
                 ],
               ),
@@ -235,15 +320,61 @@ class GlobalTestScreen extends ConsumerWidget {
                       onPressed: () => ref
                           .read(ecuNodesProvider.notifier)
                           .startGlobalTest(),
-                      child: const Text('Scan'),
+                      child: const Text('Full Scan'),
                     ),
                 ],
               ),
             ],
           ),
 
+          // Category filter tabs (click a category or view all computers)
+          const SizedBox(height: 12),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                for (final cat in categories) ...[
+                  InkWell(
+                    borderRadius: BorderRadius.circular(6),
+                    onTap: () => ref
+                        .read(_ecuCategoryFilterProvider.notifier)
+                        .state = cat,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 6,
+                      ),
+                      decoration: BoxDecoration(
+                        border: Border(
+                          bottom: BorderSide(
+                            color: selectedCategory == cat
+                                ? wc.accentCobalt
+                                : Colors.transparent,
+                            width: 2,
+                          ),
+                        ),
+                      ),
+                      child: Text(
+                        cat == 'ALL' ? 'All (${ecus.length})' : cat,
+                        style: TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: selectedCategory == cat
+                              ? FontWeight.w600
+                              : FontWeight.w500,
+                          color: selectedCategory == cat
+                              ? wc.textPrimary
+                              : wc.statusMuted,
+                        ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 6),
+                ],
+              ],
+            ),
+          ),
+
           // Hairline progress bar while scanning
-          const SizedBox(height: 16),
           if (isRunning)
             TweenAnimationBuilder<double>(
               tween: Tween<double>(end: progress),
@@ -283,7 +414,7 @@ class GlobalTestScreen extends ConsumerWidget {
                     onSelectEcu: (ecu) => _openEcuWorkspace(ref, ecu),
                   )
                 : _CleanEcuTable(
-                    ecus: ecus,
+                    ecus: filteredEcus,
                     selectedEcuId: selectedEcuId,
                     onSelectEcu: (ecu) => _openEcuWorkspace(ref, ecu),
                   ),

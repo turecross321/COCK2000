@@ -5,6 +5,7 @@ import 'package:flutter/foundation.dart';
 class VehicleAsset {
   final String id;
   final String brand; // PEUGEOT, CITROEN, DS, OPEL, VAUXHALL, OTHER
+  final String category; // Passenger, SUV & MPV, Vans & Commercial, Electric & Hybrid, Regional & Project
   final String modelName;
   final String projectCode;
   final String architecture;
@@ -14,6 +15,7 @@ class VehicleAsset {
   const VehicleAsset({
     required this.id,
     required this.brand,
+    this.category = 'Passenger',
     required this.modelName,
     required this.projectCode,
     required this.architecture,
@@ -26,6 +28,7 @@ class VehicleAsset {
     return VehicleAsset(
       id: json['id'] as String? ?? filename,
       brand: (json['brand'] as String? ?? 'PEUGEOT').toUpperCase(),
+      category: json['category'] as String? ?? 'Passenger',
       modelName: json['model_name'] as String? ?? filename,
       projectCode: json['project_code'] as String? ?? '',
       architecture: json['architecture'] as String? ?? 'CAN',

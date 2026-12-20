@@ -290,7 +290,8 @@ final List<GarageVehicle> _initialGarageVehicles = [
 ];
 
 class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
-  GarageVehiclesNotifier() : super(_initialGarageVehicles);
+  GarageVehiclesNotifier({required bool fakeData})
+      : super(fakeData ? _initialGarageVehicles : const []);
 
   void addVehicle(GarageVehicle vehicle) {
     final existingIdx = state.indexWhere((v) => v.vin == vehicle.vin);
@@ -344,6 +345,10 @@ class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
     return created;
   }
 
+  void removeVehicle(String vin) {
+    state = state.where((v) => v.vin != vin).toList();
+  }
+
   void updateDtcCount(String vin, int count) {
     state = [
       for (final v in state)
@@ -368,7 +373,7 @@ class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
 
 final garageVehiclesProvider =
     StateNotifierProvider<GarageVehiclesNotifier, List<GarageVehicle>>(
-  (ref) => GarageVehiclesNotifier(),
+  (ref) => GarageVehiclesNotifier(fakeData: ref.watch(fakeDataModeProvider)),
 );
 
 final activeGarageVehicleProvider = StateProvider<GarageVehicle>(
