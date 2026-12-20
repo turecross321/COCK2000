@@ -98,7 +98,6 @@ class OscilloscopeRingBuffer extends ChangeNotifier {
   void pushSample(LiveSample sample) {
     final ts = sample.timestamp.millisecondsSinceEpoch;
     if (ts == _lastIngestedTimestampMs && _count > 0) {
-      // Update latest slot in place if duplicate timestamp.
       final lastSlot = (_head - 1 + capacity) % capacity;
       for (int c = 0; c < _channelIds.length; c++) {
         final v = sample.values[_channelIds[c]];
@@ -126,11 +125,9 @@ class OscilloscopeRingBuffer extends ChangeNotifier {
   void ingestDelta(List<LiveSample> samples) {
     if (samples.isEmpty || _channelIds.isEmpty) return;
 
-    // Fast path: check if the last sample is already ingested.
     final newestTs = samples.last.timestamp.millisecondsSinceEpoch;
     if (newestTs <= _lastIngestedTimestampMs && _count > 0) return;
 
-    // Find first sample newer than _lastIngestedTimestampMs.
     int startIdx = samples.length - 1;
     while (startIdx > 0 &&
         samples[startIdx - 1].timestamp.millisecondsSinceEpoch >
@@ -138,7 +135,6 @@ class OscilloscopeRingBuffer extends ChangeNotifier {
       startIdx--;
     }
 
-    // Clamp to capacity so we never do unnecessary work.
     if (samples.length - startIdx > capacity) {
       startIdx = samples.length - capacity;
     }
@@ -238,7 +234,7 @@ class OscilloscopeWidget extends StatefulWidget {
   /// Maximum ring buffer capacity (samples).
   final int maxCapacity;
 
-  /// Optional callback when user taps "Export CSV".
+  /// Optional callback when user taps "CSV".
   final ValueChanged<String>? onExportCsv;
 
   /// Colorblind-safe categorical palette for up to 8 channels.
@@ -261,7 +257,7 @@ class OscilloscopeWidget extends StatefulWidget {
     required this.channels,
     required this.samples,
     this.controller,
-    this.height = 240,
+    this.height = 220,
     this.maxCapacity = 1800,
     this.onExportCsv,
   });
@@ -348,33 +344,27 @@ class _OscilloscopeWidgetState extends State<OscilloscopeWidget> {
     await showDialog<void>(
       context: context,
       builder: (ctx) {
-        final colors = ctx.workshopColors;
+        final c = ctx.workshopColors;
         return AlertDialog(
-          title: Row(
-            children: [
-              Icon(Icons.download_done_rounded, color: colors.statusOk),
-              const SizedBox(width: 8),
-              const Text('Oscilloscope CSV Exported'),
-            ],
-          ),
+          title: const Text('CSV Exported'),
           content: SizedBox(
-            width: 560,
+            width: 540,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
                   'Copied $dataRows samples across ${widget.channels.take(8).length} channel(s) to clipboard.',
-                  style: Theme.of(ctx).textTheme.bodyMedium,
+                  style: Theme.of(ctx).textTheme.bodySmall,
                 ),
                 const SizedBox(height: 12),
                 Container(
                   width: double.infinity,
                   padding: const EdgeInsets.all(10),
                   decoration: BoxDecoration(
-                    color: colors.surfaceInset,
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(color: colors.borderSubtle),
+                    color: c.surfaceInset,
+                    borderRadius: BorderRadius.circular(6),
+                    border: Border.all(color: c.borderSubtle),
                   ),
                   child: SingleChildScrollView(
                     scrollDirection: Axis.horizontal,
@@ -383,7 +373,7 @@ class _OscilloscopeWidgetState extends State<OscilloscopeWidget> {
                       style: monoStyle(
                         fontSize: 11.5,
                         fontWeight: FontWeight.w400,
-                        color: colors.textPrimary,
+                        color: c.textPrimary,
                       ),
                     ),
                   ),
@@ -404,230 +394,146 @@ class _OscilloscopeWidgetState extends State<OscilloscopeWidget> {
 
   @override
   Widget build(BuildContext context) {
-    final theme = Theme.of(context);
-    final colors = context.workshopColors;
-    final isDark = theme.brightness == Brightness.dark;
-    final cardBg = colors.surfaceCard;
-    final insetBg = colors.surfaceInset;
-    final borderColor = colors.borderSubtle;
-    final secondaryText = colors.textSecondary;
-
+    final c = context.workshopColors;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final activeChannels = widget.channels.take(8).toList(growable: false);
 
     return Container(
       decoration: BoxDecoration(
-        color: cardBg,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor),
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: c.borderSubtle),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          // Top control bar
+          // Minimal single-row toolbar
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              alignment: WrapAlignment.spaceBetween,
+            child: Row(
               children: [
-                // Title + status badge
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.show_chart_rounded,
-                      size: 18,
-                      color: _paused
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFF06B6D4),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      'OSCILLOSCOPE',
-                      style: theme.textTheme.labelLarge?.copyWith(
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.6,
-                      ),
-                    ),
-                    const SizedBox(width: 8),
-                    _StatusPill(
-                      label: _paused ? 'PAUSED' : 'LIVE',
-                      color: _paused
-                          ? const Color(0xFFF59E0B)
-                          : const Color(0xFF06B6D4),
-                    ),
-                    const SizedBox(width: 8),
-                    ListenableBuilder(
-                      listenable: _buffer,
-                      builder: (context, _) {
-                        return Text(
-                          '${activeChannels.length}/8 CH · ${_buffer.count} pts',
-                          style: TextStyle(
-                            fontFamily: 'monospace',
-                            fontSize: 11.5,
-                            color: secondaryText,
-                            fontFeatures: const [FontFeature.tabularFigures()],
-                          ),
-                        );
-                      },
-                    ),
-                  ],
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: _paused ? c.statusWarn : c.statusOk,
+                    shape: BoxShape.circle,
+                  ),
                 ),
-
-                // Controls
-                Wrap(
-                  spacing: 6,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    // Scale mode toggle
-                    SegmentedButton<OscilloscopeScaleMode>(
-                      showSelectedIcon: false,
-                      style: ButtonStyle(
-                        visualDensity: VisualDensity.compact,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        textStyle: WidgetStateProperty.all(
-                          const TextStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w600,
-                          ),
-                        ),
+                const SizedBox(width: 8),
+                Text(
+                  'Oscilloscope',
+                  style: TextStyle(
+                    fontSize: 13,
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                ListenableBuilder(
+                  listenable: _buffer,
+                  builder: (context, _) {
+                    return Text(
+                      '${activeChannels.length}/8 ch · ${_buffer.count} pts',
+                      style: monoStyle(
+                        fontSize: 11.5,
+                        color: c.textSecondary,
                       ),
-                      segments: const [
-                        ButtonSegment(
-                          value: OscilloscopeScaleMode.normalizedPercent,
-                          label: Text('0–100%'),
-                        ),
-                        ButtonSegment(
-                          value: OscilloscopeScaleMode.autoScale,
-                          label: Text('Auto'),
-                        ),
-                      ],
-                      selected: {_scaleMode},
-                      onSelectionChanged: (selection) {
-                        setState(() => _scaleMode = selection.first);
-                      },
-                    ),
-                    // Pause / Resume
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                      ),
-                      onPressed: () {
-                        setState(() {
-                          _paused = !_paused;
-                          if (!_paused) {
-                            _buffer.ingestDelta(widget.samples);
-                          }
-                        });
-                      },
-                      icon: Icon(
-                        _paused ? Icons.play_arrow_rounded : Icons.pause_rounded,
-                        size: 16,
-                      ),
-                      label: Text(_paused ? 'Resume' : 'Pause'),
-                    ),
-                    // Clear
-                    OutlinedButton.icon(
-                      style: OutlinedButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                      ),
-                      onPressed: () {
-                        _buffer.clear();
-                        setState(() => _cursorFraction = null);
-                      },
-                      icon: const Icon(Icons.delete_sweep_rounded, size: 16),
-                      label: const Text('Clear'),
-                    ),
-                    // Export CSV
-                    FilledButton.tonalIcon(
-                      style: FilledButton.styleFrom(
-                        visualDensity: VisualDensity.compact,
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 6,
-                        ),
-                      ),
-                      onPressed: _buffer.isEmpty ? null : _handleExportCsv,
-                      icon: const Icon(Icons.file_download_rounded, size: 16),
-                      label: const Text('Export CSV'),
-                    ),
-                  ],
+                    );
+                  },
+                ),
+                const Spacer(),
+                _ToolbarButton(
+                  label: _paused ? 'Resume' : 'Pause',
+                  active: _paused,
+                  onTap: () {
+                    setState(() {
+                      _paused = !_paused;
+                      if (!_paused) {
+                        _buffer.ingestDelta(widget.samples);
+                      }
+                    });
+                  },
+                ),
+                const SizedBox(width: 4),
+                _ToolbarButton(
+                  label: 'Clear',
+                  onTap: () {
+                    _buffer.clear();
+                    setState(() => _cursorFraction = null);
+                  },
+                ),
+                const SizedBox(width: 4),
+                ListenableBuilder(
+                  listenable: _buffer,
+                  builder: (context, _) => _ToolbarButton(
+                    label: 'CSV',
+                    onTap: _buffer.isEmpty ? null : _handleExportCsv,
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Container(width: 1, height: 14, color: c.borderSubtle),
+                const SizedBox(width: 8),
+                _ToolbarButton(
+                  label: _scaleMode == OscilloscopeScaleMode.autoScale
+                      ? 'Auto'
+                      : '%',
+                  tooltip: _scaleMode == OscilloscopeScaleMode.autoScale
+                      ? 'Auto-scale per channel (tap for 0–100%)'
+                      : 'Normalized 0–100% (tap for Auto)',
+                  onTap: () {
+                    setState(() {
+                      _scaleMode = _scaleMode == OscilloscopeScaleMode.autoScale
+                          ? OscilloscopeScaleMode.normalizedPercent
+                          : OscilloscopeScaleMode.autoScale;
+                    });
+                  },
                 ),
               ],
             ),
           ),
 
-          // Channel legend strip
+          // Quiet inline channel legend
           if (activeChannels.isNotEmpty)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+            Container(
+              padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+              decoration: BoxDecoration(
+                border: Border(top: BorderSide(color: c.borderSubtle)),
+              ),
               child: ListenableBuilder(
                 listenable: _buffer,
                 builder: (context, _) {
                   final cursorIdx = _resolveCursorSampleIndex();
                   return Wrap(
-                    spacing: 10,
+                    spacing: 16,
                     runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       for (int i = 0; i < activeChannels.length; i++)
-                        _ChannelLegendChip(
+                        _LegendItem(
                           pid: activeChannels[i],
                           color: OscilloscopeWidget.colorForIndex(i),
                           displayValue: cursorIdx != null &&
                                   cursorIdx < _buffer.count
                               ? _buffer.valueAt(i, cursorIdx)
                               : activeChannels[i].value,
-                          isScrubbing: cursorIdx != null,
                         ),
                       if (cursorIdx != null && cursorIdx < _buffer.count)
                         InkWell(
                           onTap: () => setState(() => _cursorFraction = null),
-                          borderRadius: BorderRadius.circular(6),
-                          child: Container(
+                          borderRadius: BorderRadius.circular(4),
+                          child: Padding(
                             padding: const EdgeInsets.symmetric(
-                              horizontal: 8,
-                              vertical: 3,
+                              horizontal: 4,
+                              vertical: 2,
                             ),
-                            decoration: BoxDecoration(
-                              color: const Color(0xFF3B82F6).withValues(alpha: 0.16),
-                              borderRadius: BorderRadius.circular(6),
-                              border: Border.all(
-                                color: const Color(0xFF3B82F6).withValues(alpha: 0.5),
+                            child: Text(
+                              'T=${_formatTimestamp(_buffer.timestampAt(cursorIdx))} ×',
+                              style: monoStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: c.accentCobalt,
                               ),
-                            ),
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Text(
-                                  'T=${_formatTimestamp(_buffer.timestampAt(cursorIdx))}',
-                                  style: const TextStyle(
-                                    fontFamily: 'monospace',
-                                    fontSize: 11.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Color(0xFF60A5FA),
-                                    fontFeatures: [
-                                      FontFeature.tabularFigures(),
-                                    ],
-                                  ),
-                                ),
-                                const SizedBox(width: 4),
-                                const Icon(
-                                  Icons.close_rounded,
-                                  size: 13,
-                                  color: Color(0xFF60A5FA),
-                                ),
-                              ],
                             ),
                           ),
                         ),
@@ -638,72 +544,78 @@ class _OscilloscopeWidgetState extends State<OscilloscopeWidget> {
             ),
 
           // Plot canvas inside dedicated RepaintBoundary
-          Padding(
-            padding: const EdgeInsets.fromLTRB(12, 0, 12, 12),
+          Container(
+            height: widget.height,
+            decoration: BoxDecoration(
+              color: c.surfaceInset,
+              border: Border(top: BorderSide(color: c.borderSubtle)),
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(7),
+              ),
+            ),
             child: ClipRRect(
-              borderRadius: BorderRadius.circular(8),
-              child: Container(
-                height: widget.height,
-                decoration: BoxDecoration(
-                  color: insetBg,
-                  border: Border.all(color: borderColor),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: activeChannels.isEmpty
-                    ? Center(
-                        child: Text(
-                          'Pin one or more PIDs below to plot live waveforms (up to 8 channels).',
-                          style: TextStyle(color: secondaryText, fontSize: 13),
-                        ),
-                      )
-                    : LayoutBuilder(
-                        builder: (context, constraints) {
-                          return MouseRegion(
-                            cursor: SystemMouseCursors.precise,
-                            onHover: (event) {
-                              if (event.down) {
-                                _updateCursor(
-                                  event.localPosition,
+              borderRadius: const BorderRadius.vertical(
+                bottom: Radius.circular(7),
+              ),
+              child: activeChannels.isEmpty
+                  ? Center(
+                      child: Text(
+                        'Pin one or more PIDs below to plot live traces.',
+                        style: TextStyle(color: c.textSecondary, fontSize: 12.5),
+                      ),
+                    )
+                  : LayoutBuilder(
+                      builder: (context, constraints) {
+                        return MouseRegion(
+                          cursor: SystemMouseCursors.precise,
+                          onHover: (event) {
+                            if (event.down) {
+                              _updateCursor(
+                                event.localPosition,
+                                constraints.maxWidth,
+                              );
+                            }
+                          },
+                          child: GestureDetector(
+                            behavior: HitTestBehavior.opaque,
+                            onTapDown: (details) => _updateCursor(
+                              details.localPosition,
+                              constraints.maxWidth,
+                            ),
+                            onHorizontalDragStart: (details) => _updateCursor(
+                              details.localPosition,
+                              constraints.maxWidth,
+                            ),
+                            onHorizontalDragUpdate: (details) => _updateCursor(
+                              details.localPosition,
+                              constraints.maxWidth,
+                            ),
+                            onDoubleTap: () =>
+                                setState(() => _cursorFraction = null),
+                            child: RepaintBoundary(
+                              child: CustomPaint(
+                                size: Size(
                                   constraints.maxWidth,
-                                );
-                              }
-                            },
-                            child: GestureDetector(
-                              behavior: HitTestBehavior.opaque,
-                              onTapDown: (details) => _updateCursor(
-                                details.localPosition,
-                                constraints.maxWidth,
-                              ),
-                              onHorizontalDragStart: (details) => _updateCursor(
-                                details.localPosition,
-                                constraints.maxWidth,
-                              ),
-                              onHorizontalDragUpdate: (details) => _updateCursor(
-                                details.localPosition,
-                                constraints.maxWidth,
-                              ),
-                              onDoubleTap: () =>
-                                  setState(() => _cursorFraction = null),
-                              child: RepaintBoundary(
-                                child: CustomPaint(
-                                  size: Size(
-                                    constraints.maxWidth,
-                                    widget.height,
+                                  widget.height,
+                                ),
+                                painter: _OscilloscopePainter(
+                                  buffer: _buffer,
+                                  channels: activeChannels,
+                                  scaleMode: _scaleMode,
+                                  cursorFraction: _cursorFraction,
+                                  isDark: isDark,
+                                  gridColor: c.borderSubtle.withValues(
+                                    alpha: isDark ? 0.55 : 0.7,
                                   ),
-                                  painter: _OscilloscopePainter(
-                                    buffer: _buffer,
-                                    channels: activeChannels,
-                                    scaleMode: _scaleMode,
-                                    cursorFraction: _cursorFraction,
-                                    isDark: isDark,
-                                  ),
+                                  labelColor: c.textSecondary,
+                                  dotInnerColor: c.surfaceInset,
                                 ),
                               ),
                             ),
-                          );
-                        },
-                      ),
-              ),
+                          ),
+                        );
+                      },
+                    ),
             ),
           ),
         ],
@@ -728,118 +640,98 @@ class _OscilloscopeWidgetState extends State<OscilloscopeWidget> {
   }
 }
 
-class _StatusPill extends StatelessWidget {
+class _ToolbarButton extends StatelessWidget {
   final String label;
-  final Color color;
+  final VoidCallback? onTap;
+  final bool active;
+  final String? tooltip;
 
-  const _StatusPill({required this.label, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.16),
-        borderRadius: BorderRadius.circular(999),
-        border: Border.all(color: color.withValues(alpha: 0.55)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 6,
-            height: 6,
-            decoration: BoxDecoration(color: color, shape: BoxShape.circle),
-          ),
-          const SizedBox(width: 5),
-          Text(
-            label,
-            style: TextStyle(
-              color: color,
-              fontSize: 10.5,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.5,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ChannelLegendChip extends StatelessWidget {
-  final LivePid pid;
-  final Color color;
-  final double displayValue;
-  final bool isScrubbing;
-
-  const _ChannelLegendChip({
-    required this.pid,
-    required this.color,
-    required this.displayValue,
-    required this.isScrubbing,
+  const _ToolbarButton({
+    required this.label,
+    required this.onTap,
+    this.active = false,
+    this.tooltip,
   });
 
   @override
   Widget build(BuildContext context) {
-    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final c = context.workshopColors;
+    final disabled = onTap == null;
+    final child = InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(5),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: active ? FontWeight.w600 : FontWeight.w500,
+            color: disabled
+                ? c.textSecondary.withValues(alpha: 0.45)
+                : (active ? c.statusWarn : c.textSecondary),
+          ),
+        ),
+      ),
+    );
+    return tooltip != null ? Tooltip(message: tooltip!, child: child) : child;
+  }
+}
+
+class _LegendItem extends StatelessWidget {
+  final LivePid pid;
+  final Color color;
+  final double displayValue;
+
+  const _LegendItem({
+    required this.pid,
+    required this.color,
+    required this.displayValue,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
     final valStr = displayValue.isNaN
         ? '--'
         : (displayValue.abs() >= 100
             ? displayValue.toStringAsFixed(0)
             : displayValue.toStringAsFixed(1));
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: isScrubbing ? 0.18 : 0.10),
-        borderRadius: BorderRadius.circular(6),
-        border: Border.all(
-          color: color.withValues(alpha: isScrubbing ? 0.65 : 0.35),
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(color: color, shape: BoxShape.circle),
         ),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Container(
-            width: 8,
-            height: 8,
-            decoration: BoxDecoration(
-              color: color,
-              borderRadius: BorderRadius.circular(2),
-            ),
+        const SizedBox(width: 6),
+        Text(
+          pid.name,
+          style: TextStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w500,
+            color: c.textSecondary,
           ),
-          const SizedBox(width: 6),
-          Text(
-            pid.name,
-            style: TextStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w500,
-              color: isDark
-                  ? const Color(0xFFE2E8F0)
-                  : const Color(0xFF1E293B),
-            ),
+        ),
+        const SizedBox(width: 6),
+        Text(
+          '$valStr ${pid.unit}'.trim(),
+          style: monoStyle(
+            fontSize: 11.5,
+            fontWeight: FontWeight.w600,
+            color: c.textPrimary,
           ),
-          const SizedBox(width: 6),
-          Text(
-            '$valStr ${pid.unit}'.trim(),
-            style: TextStyle(
-              fontFamily: 'monospace',
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: color,
-              fontFeatures: const [FontFeature.tabularFigures()],
-            ),
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 /// GPU-accelerated CustomPainter reading directly from [OscilloscopeRingBuffer].
 class _OscilloscopePainter extends CustomPainter {
-  static const double leftAxisWidth = 46;
+  static const double leftAxisWidth = 44;
   static const double rightPad = 12;
   static const double topPad = 12;
   static const double bottomAxisHeight = 22;
@@ -849,17 +741,20 @@ class _OscilloscopePainter extends CustomPainter {
   final OscilloscopeScaleMode scaleMode;
   final double? cursorFraction;
   final bool isDark;
+  final Color gridColor;
+  final Color labelColor;
+  final Color dotInnerColor;
 
   // Reusable Paint & Path instances to avoid per-frame allocations.
-  final Paint _gridPaint = Paint()..strokeWidth = 1.0;
+  final Paint _gridPaint = Paint()..strokeWidth = 0.75;
   final Paint _tracePaint = Paint()
     ..style = PaintingStyle.stroke
-    ..strokeWidth = 2.0
+    ..strokeWidth = 1.5
     ..strokeJoin = StrokeJoin.round
     ..strokeCap = StrokeCap.round
     ..isAntiAlias = true;
   final Paint _cursorPaint = Paint()
-    ..strokeWidth = 1.25
+    ..strokeWidth = 1.0
     ..style = PaintingStyle.stroke;
   final Paint _dotPaint = Paint()..style = PaintingStyle.fill;
   final Path _path = Path();
@@ -870,6 +765,9 @@ class _OscilloscopePainter extends CustomPainter {
     required this.scaleMode,
     required this.cursorFraction,
     required this.isDark,
+    required this.gridColor,
+    required this.labelColor,
+    required this.dotInnerColor,
   }) : super(repaint: buffer);
 
   @override
@@ -882,16 +780,9 @@ class _OscilloscopePainter extends CustomPainter {
     final plotH = plotBottom - plotTop;
     if (plotW <= 4 || plotH <= 4) return;
 
-    final gridColor = isDark
-        ? const Color(0xFF1E293B)
-        : const Color(0xFFCBD5E1);
-    final labelColor = isDark
-        ? const Color(0xFF64748B)
-        : const Color(0xFF475569);
-
     _gridPaint.color = gridColor;
 
-    // 1. Horizontal gridlines & Y-axis labels (0%, 25%, 50%, 75%, 100%)
+    // 1. Hairline horizontal gridlines & Y-axis labels
     const hDivs = 4;
     for (int i = 0; i <= hDivs; i++) {
       final frac = i / hDivs;
@@ -914,12 +805,12 @@ class _OscilloscopePainter extends CustomPainter {
         yLabel,
         Offset(4, y - 6),
         labelColor,
-        maxWidth: leftAxisWidth - 8,
+        maxWidth: leftAxisWidth - 10,
         alignRight: true,
       );
     }
 
-    // 2. Vertical gridlines & time axis
+    // 2. Hairline vertical gridlines & time axis
     const vDivs = 4;
     final count = buffer.count;
     final totalSeconds = count >= 2
@@ -947,7 +838,9 @@ class _OscilloscopePainter extends CustomPainter {
 
     // 3. Plot each channel with min/max pixel-column envelope decimation
     canvas.save();
-    canvas.clipRect(Rect.fromLTRB(plotLeft, plotTop - 2, plotRight, plotBottom + 2));
+    canvas.clipRect(
+      Rect.fromLTRB(plotLeft, plotTop - 2, plotRight, plotBottom + 2),
+    );
 
     final maxCols = math.max(2, plotW.floor());
     final step = count / maxCols;
@@ -955,13 +848,13 @@ class _OscilloscopePainter extends CustomPainter {
     for (int c = 0; c < channels.length; c++) {
       final ch = channels[c];
       final span = _computeChannelSpan(c, ch);
-      final range = (span.max - span.min).abs() < 1e-9 ? 1.0 : (span.max - span.min);
+      final range =
+          (span.max - span.min).abs() < 1e-9 ? 1.0 : (span.max - span.min);
 
       _path.reset();
       bool started = false;
 
       if (count <= maxCols * 2) {
-        // Direct plotting when sample count is modest.
         for (int i = 0; i < count; i++) {
           final v = buffer.valueAt(c, i);
           if (v.isNaN) {
@@ -979,7 +872,6 @@ class _OscilloscopePainter extends CustomPainter {
           }
         }
       } else {
-        // Min/max pixel-column decimation preserves sharp sensor spikes.
         for (int col = 0; col < maxCols; col++) {
           final iStart = (col * step).floor();
           final iEnd = math.min(count, ((col + 1) * step).ceil());
@@ -996,10 +888,10 @@ class _OscilloscopePainter extends CustomPainter {
             continue;
           }
           final x = plotLeft + (col / (maxCols - 1)) * plotW;
-          final yMax =
-              plotBottom - (((colMin - span.min) / range).clamp(0.0, 1.0)) * plotH;
-          final yMin =
-              plotBottom - (((colMax - span.min) / range).clamp(0.0, 1.0)) * plotH;
+          final yMax = plotBottom -
+              (((colMin - span.min) / range).clamp(0.0, 1.0)) * plotH;
+          final yMin = plotBottom -
+              (((colMax - span.min) / range).clamp(0.0, 1.0)) * plotH;
           if (!started) {
             _path.moveTo(x, yMax);
             _path.lineTo(x, yMin);
@@ -1017,26 +909,26 @@ class _OscilloscopePainter extends CustomPainter {
 
     // 4. Interactive vertical cursor scrub crosshair & sample dots
     if (cursorFraction != null) {
-      final sampleIdx = (cursorFraction! * (count - 1)).round().clamp(0, count - 1);
+      final sampleIdx =
+          (cursorFraction! * (count - 1)).round().clamp(0, count - 1);
       final cx = plotLeft + (sampleIdx / (count - 1)) * plotW;
 
-      _cursorPaint.color = isDark
-          ? const Color(0xFF94A3B8)
-          : const Color(0xFF334155);
+      _cursorPaint.color = labelColor;
       canvas.drawLine(Offset(cx, plotTop), Offset(cx, plotBottom), _cursorPaint);
 
       for (int c = 0; c < channels.length; c++) {
         final v = buffer.valueAt(c, sampleIdx);
         if (v.isNaN) continue;
         final span = _computeChannelSpan(c, channels[c]);
-        final range = (span.max - span.min).abs() < 1e-9 ? 1.0 : (span.max - span.min);
+        final range =
+            (span.max - span.min).abs() < 1e-9 ? 1.0 : (span.max - span.min);
         final norm = ((v - span.min) / range).clamp(0.0, 1.0);
         final cy = plotBottom - norm * plotH;
 
         _dotPaint.color = OscilloscopeWidget.colorForIndex(c);
-        canvas.drawCircle(Offset(cx, cy), 4.0, _dotPaint);
-        _dotPaint.color = isDark ? const Color(0xFF080B0F) : Colors.white;
-        canvas.drawCircle(Offset(cx, cy), 1.8, _dotPaint);
+        canvas.drawCircle(Offset(cx, cy), 3.5, _dotPaint);
+        _dotPaint.color = dotInnerColor;
+        canvas.drawCircle(Offset(cx, cy), 1.5, _dotPaint);
       }
     }
 
@@ -1059,7 +951,9 @@ class _OscilloscopePainter extends CustomPainter {
     if (lo == double.infinity) {
       return (min: ch.minValue, max: ch.maxValue);
     }
-    final pad = (hi - lo).abs() < 1e-6 ? math.max(1.0, lo.abs() * 0.1) : (hi - lo) * 0.1;
+    final pad = (hi - lo).abs() < 1e-6
+        ? math.max(1.0, lo.abs() * 0.1)
+        : (hi - lo) * 0.1;
     return (min: lo - pad, max: hi + pad);
   }
 
@@ -1077,7 +971,7 @@ class _OscilloscopePainter extends CustomPainter {
         style: TextStyle(
           color: color,
           fontFamily: 'monospace',
-          fontSize: 10.5,
+          fontSize: 10,
           fontFeatures: const [FontFeature.tabularFigures()],
         ),
       ),
@@ -1093,6 +987,7 @@ class _OscilloscopePainter extends CustomPainter {
     return oldDelegate.scaleMode != scaleMode ||
         oldDelegate.cursorFraction != cursorFraction ||
         oldDelegate.isDark != isDark ||
+        oldDelegate.gridColor != gridColor ||
         oldDelegate.channels.length != channels.length ||
         oldDelegate.buffer != buffer;
   }

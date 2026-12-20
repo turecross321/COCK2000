@@ -16,8 +16,6 @@ class _ActuatorSpec {
   final String feedbackLabel;
   final String feedbackUnit;
   final double activeFeedbackValue;
-  final String? safetyWarning;
-  final IconData icon;
 
   const _ActuatorSpec({
     required this.id,
@@ -27,8 +25,6 @@ class _ActuatorSpec {
     required this.feedbackLabel,
     required this.feedbackUnit,
     required this.activeFeedbackValue,
-    required this.icon,
-    this.safetyWarning,
   });
 }
 
@@ -37,80 +33,68 @@ const List<_ActuatorSpec> _actuatorSpecs = [
     id: 'fan_low',
     name: 'Cooling Fan Low Speed (GMV1)',
     didHex: '0x2F 01 10',
-    description: 'Activates radiator fan low-speed relay via BSM/EDC16 output.',
-    feedbackLabel: 'Fan Command Duty',
+    description: 'Activates radiator fan low-speed relay.',
+    feedbackLabel: 'Duty',
     feedbackUnit: '%',
     activeFeedbackValue: 45.0,
-    icon: Icons.air_rounded,
-    safetyWarning: 'Keep hands and loose clothing clear of radiator fan blades.',
   ),
   _ActuatorSpec(
     id: 'fan_high',
     name: 'Cooling Fan High Speed (GMV2)',
     didHex: '0x2F 01 11',
-    description: 'Engages full-speed cooling fan relay (high current draw).',
-    feedbackLabel: 'Fan Command Duty',
+    description: 'Engages full-speed cooling fan relay (~25 A).',
+    feedbackLabel: 'Duty',
     feedbackUnit: '%',
     activeFeedbackValue: 95.0,
-    icon: Icons.cyclone_rounded,
-    safetyWarning: 'High current (~25A). Ensure clear fan shroud before test.',
   ),
   _ActuatorSpec(
     id: 'fuel_pump',
     name: 'Fuel Pump Prime Relay',
     didHex: '0x2F 01 24',
-    description: 'Energizes low-pressure lift pump to bleed fuel rail circuit.',
-    feedbackLabel: 'Fuel Supply Current',
+    description: 'Energizes low-pressure lift pump to prime rail.',
+    feedbackLabel: 'Current',
     feedbackUnit: 'A',
     activeFeedbackValue: 6.4,
-    icon: Icons.local_gas_station_outlined,
   ),
   _ActuatorSpec(
     id: 'egr_cycle',
     name: 'EGR Valve Cycle Sweep',
     didHex: '0x2F 01 38',
-    description: 'Sweeps electric EGR valve 0% -> 80% and monitors position copy.',
-    feedbackLabel: 'EGR Position Copy',
+    description: 'Sweeps electric EGR valve 0% → 80%.',
+    feedbackLabel: 'Position',
     feedbackUnit: '%',
     activeFeedbackValue: 78.5,
-    icon: Icons.tune_rounded,
   ),
   _ActuatorSpec(
     id: 'injector_cutout',
     name: 'Injector Buzz / Cutout Test',
     didHex: '0x2F 01 40',
-    description: 'Pulses piezo/solenoid injectors sequentially for acoustic check.',
-    feedbackLabel: 'Driver Pulse Width',
+    description: 'Pulses injectors sequentially for acoustic check.',
+    feedbackLabel: 'Pulse',
     feedbackUnit: 'ms',
     activeFeedbackValue: 1.85,
-    icon: Icons.bolt_rounded,
   ),
   _ActuatorSpec(
     id: 'bsi_door_locks',
     name: 'BSI Door Lock / Unlock Cycle',
     didHex: '0x2F 02 05',
-    description: 'Cycles central locking actuators via BSI2004 body outputs.',
-    feedbackLabel: 'Lock Actuator State',
+    description: 'Cycles central locking actuators via BSI2004.',
+    feedbackLabel: 'Draw',
     feedbackUnit: 'mA',
     activeFeedbackValue: 420.0,
-    icon: Icons.lock_open_rounded,
   ),
 ];
 
 @immutable
 class _ActuatorRunState {
   final String? activeId;
-  final bool isMomentaryHold;
   final int remainingSeconds;
   final double progress; // 0..1
-  final String statusLine;
 
   const _ActuatorRunState({
     this.activeId,
-    this.isMomentaryHold = false,
     this.remainingSeconds = 0,
     this.progress = 0.0,
-    this.statusLine = 'Idle — Ready for safe activation',
   });
 
   bool get isActive => activeId != null;
@@ -122,33 +106,14 @@ class _ActuatorController extends StateNotifier<_ActuatorRunState> {
 
   _ActuatorController(this._ref) : super(const _ActuatorRunState());
 
-  void startHold(_ActuatorSpec spec) {
-    _timer?.cancel();
-    _logFrame('TX', '${spec.didHex} 03 FF', 'ShortTermAdjustment (${spec.name})');
-    state = _ActuatorRunState(
-      activeId: spec.id,
-      isMomentaryHold: true,
-      remainingSeconds: 0,
-      progress: 1.0,
-      statusLine: 'HOLD ACTIVE · ${spec.name} energized',
-    );
-  }
-
-  void releaseHold(_ActuatorSpec spec) {
-    if (state.activeId != spec.id || !state.isMomentaryHold) return;
-    emergencyStop(reason: 'Released ${spec.name} (ReturnControlToECU)');
-  }
-
-  void startTimed5s(_ActuatorSpec spec) {
+  void startTest(_ActuatorSpec spec) {
     _timer?.cancel();
     _logFrame('TX', '${spec.didHex} 03 64', 'Timed 5s Activation (${spec.name})');
     var ticks = 50; // 50 * 100ms = 5s
     state = _ActuatorRunState(
       activeId: spec.id,
-      isMomentaryHold: false,
       remainingSeconds: 5,
       progress: 1.0,
-      statusLine: 'RUNNING 5s CYCLE · ${spec.name}',
     );
 
     _timer = Timer.periodic(const Duration(milliseconds: 100), (t) {
@@ -164,27 +129,23 @@ class _ActuatorController extends StateNotifier<_ActuatorRunState> {
           '${spec.didHex} 00',
           'ReturnControlToECU (${spec.name} complete)',
         );
-        state = _ActuatorRunState(
-          statusLine: 'Completed 5s cycle · ${spec.name} returned to ECU',
-        );
+        state = const _ActuatorRunState();
       } else {
         state = _ActuatorRunState(
           activeId: spec.id,
-          isMomentaryHold: false,
           remainingSeconds: (ticks / 10).ceil(),
           progress: ticks / 50.0,
-          statusLine: 'RUNNING · ${spec.name} (${(ticks / 10).toStringAsFixed(1)}s)',
         );
       }
     });
   }
 
-  void emergencyStop({String reason = 'EMERGENCY STOP — All outputs returned to ECU'}) {
+  void stopAll() {
     _timer?.cancel();
     if (state.isActive) {
       _logFrame('TX', '2F FF FF 00', 'ReturnControlToECU (ALL OUTPUTS)');
     }
-    state = _ActuatorRunState(statusLine: reason);
+    state = const _ActuatorRunState();
   }
 
   void _logFrame(String direction, String hex, String note) {
@@ -224,434 +185,261 @@ class ActuatorTab extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final wc = context.workshopColors;
     final runState = ref.watch(_actuatorControlProvider);
-    final voltageAsync = ref.watch(batteryVoltageProvider);
-    final voltage = voltageAsync.valueOrNull ?? 12.6;
+    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
     final dpf = ref.watch(dpfStatusProvider);
 
-    // Live preconditions
     final engineOffOk = !dpf.regenActive;
     const ignitionOnOk = true;
     final voltageOk = voltage >= 12.2;
     final allPreconditionsMet = engineOffOk && ignitionOnOk && voltageOk;
 
+    final preconditionText =
+        'Ignition ON · ${engineOffOk ? 'Engine OFF' : 'Engine Running'} · ${voltage.toStringAsFixed(1)} V ${voltageOk ? 'OK' : 'LOW'}';
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Live Preconditions Checklist
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: wc.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: allPreconditionsMet
-                  ? wc.statusOk.withValues(alpha: 0.45)
-                  : wc.statusFault.withValues(alpha: 0.65),
+        // Single compact quiet preconditions line
+        Row(
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: allPreconditionsMet ? wc.statusOk : wc.statusFault,
+                shape: BoxShape.circle,
+              ),
             ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    allPreconditionsMet
-                        ? Icons.verified_user_outlined
-                        : Icons.gpp_maybe_outlined,
-                    size: 18,
-                    color: allPreconditionsMet ? wc.statusOk : wc.statusFault,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    'LIVE SAFETY PRECONDITIONS',
-                    style: monoStyle(
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: allPreconditionsMet ? wc.statusOk : wc.statusFault,
-                    ),
-                  ),
-                  const Spacer(),
-                  Text(
-                    runState.statusLine,
-                    style: monoStyle(
-                      fontSize: 11.5,
-                      color: runState.isActive
-                          ? wc.statusCaution
-                          : wc.textSecondary,
-                    ),
-                  ),
-                ],
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                preconditionText,
+                style: monoStyle(
+                  fontSize: 12.5,
+                  color: allPreconditionsMet ? wc.textSecondary : wc.statusFault,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 10,
-                runSpacing: 8,
-                children: [
-                  _PreconditionChip(
-                    label: engineOffOk
-                        ? 'Engine OFF (0 rpm)'
-                        : 'Engine Running (Regen Active)',
-                    passed: engineOffOk,
-                  ),
-                  const _PreconditionChip(
-                    label: 'Ignition ON (+APC)',
-                    passed: ignitionOnOk,
-                  ),
-                  _PreconditionChip(
-                    label:
-                        'Battery ${voltage.toStringAsFixed(2)} V (>= 12.2 V)',
-                    passed: voltageOk,
-                  ),
-                ],
+            ),
+            if (runState.isActive)
+              TextButton(
+                onPressed: () =>
+                    ref.read(_actuatorControlProvider.notifier).stopAll(),
+                style: TextButton.styleFrom(
+                  foregroundColor: wc.statusFault,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Stop All'),
               ),
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 12),
 
-        // Actuator Cards Grid / List
+        // Clean 2-column (or 1-column on mobile) flat actuator table
         Expanded(
           child: LayoutBuilder(
             builder: (context, constraints) {
-              final crossAxisCount = constraints.maxWidth >= 900 ? 2 : 1;
-              return GridView.builder(
-                itemCount: _actuatorSpecs.length,
-                gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                  crossAxisCount: crossAxisCount,
-                  crossAxisSpacing: 12,
-                  mainAxisSpacing: 12,
-                  mainAxisExtent: 218,
+              final twoCol = constraints.maxWidth >= 780;
+              if (!twoCol) {
+                return Container(
+                  decoration: BoxDecoration(
+                    color: wc.surfaceCard,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: wc.borderSubtle),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ListView.separated(
+                      itemCount: _actuatorSpecs.length,
+                      separatorBuilder: (_, __) =>
+                          Divider(height: 1, color: wc.borderSubtle),
+                      itemBuilder: (context, index) => _buildRow(
+                        context,
+                        ref,
+                        _actuatorSpecs[index],
+                        runState,
+                        allPreconditionsMet,
+                      ),
+                    ),
+                  ),
+                );
+              }
+
+              // 2-column flat layout with 1px hairline grid dividers
+              final rowCount = (_actuatorSpecs.length / 2).ceil();
+              return Container(
+                decoration: BoxDecoration(
+                  color: wc.surfaceCard,
+                  borderRadius: BorderRadius.circular(10),
+                  border: Border.all(color: wc.borderSubtle),
                 ),
-                itemBuilder: (context, index) {
-                  final spec = _actuatorSpecs[index];
-                  final isThisActive = runState.activeId == spec.id;
-                  final canActivate =
-                      allPreconditionsMet && (!runState.isActive || isThisActive);
+                child: ClipRRect(
+                  borderRadius: BorderRadius.circular(10),
+                  child: ListView.separated(
+                    itemCount: rowCount,
+                    separatorBuilder: (_, __) =>
+                        Divider(height: 1, color: wc.borderSubtle),
+                    itemBuilder: (context, rowIdx) {
+                      final left = _actuatorSpecs[rowIdx * 2];
+                      final rightIdx = rowIdx * 2 + 1;
+                      final right = rightIdx < _actuatorSpecs.length
+                          ? _actuatorSpecs[rightIdx]
+                          : null;
 
-                  return _ActuatorCard(
-                    spec: spec,
-                    isActive: isThisActive,
-                    canActivate: canActivate,
-                    remainingSeconds: isThisActive ? runState.remainingSeconds : 0,
-                    progress: isThisActive ? runState.progress : 0.0,
-                    onHoldStart: () => ref
-                        .read(_actuatorControlProvider.notifier)
-                        .startHold(spec),
-                    onHoldEnd: () => ref
-                        .read(_actuatorControlProvider.notifier)
-                        .releaseHold(spec),
-                    onRun5s: () => ref
-                        .read(_actuatorControlProvider.notifier)
-                        .startTimed5s(spec),
-                  );
-                },
-              );
-            },
-          ),
-        ),
-
-        const SizedBox(height: 12),
-
-        // Sticky High-Contrast Red EMERGENCY STOP Bar
-        SizedBox(
-          height: 56,
-          child: FilledButton.icon(
-            style: FilledButton.styleFrom(
-              backgroundColor: wc.statusFault,
-              foregroundColor: Colors.white,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () {
-              ref.read(_actuatorControlProvider.notifier).emergencyStop();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text(
-                    'EMERGENCY STOP sent: ReturnControlToECU (0x2F FF FF 00)',
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            Expanded(
+                              child: _buildRow(
+                                context,
+                                ref,
+                                left,
+                                runState,
+                                allPreconditionsMet,
+                              ),
+                            ),
+                            VerticalDivider(width: 1, color: wc.borderSubtle),
+                            Expanded(
+                              child: right != null
+                                  ? _buildRow(
+                                      context,
+                                      ref,
+                                      right,
+                                      runState,
+                                      allPreconditionsMet,
+                                    )
+                                  : const SizedBox.shrink(),
+                            ),
+                          ],
+                        ),
+                      );
+                    },
                   ),
                 ),
               );
             },
-            icon: const Icon(Icons.dangerous_outlined, size: 24),
-            label: Text(
-              runState.isActive
-                  ? 'EMERGENCY STOP — HALT ACTIVE ACTUATOR NOW'
-                  : 'EMERGENCY STOP (RETURN ALL OUTPUTS TO ECU)',
-              style: monoStyle(
-                fontSize: 13.5,
-                fontWeight: FontWeight.w700,
-                color: Colors.white,
-              ),
-            ),
           ),
         ),
       ],
     );
   }
-}
 
-class _PreconditionChip extends StatelessWidget {
-  final String label;
-  final bool passed;
-
-  const _PreconditionChip({required this.label, required this.passed});
-
-  @override
-  Widget build(BuildContext context) {
+  Widget _buildRow(
+    BuildContext context,
+    WidgetRef ref,
+    _ActuatorSpec spec,
+    _ActuatorRunState runState,
+    bool allPreconditionsMet,
+  ) {
     final wc = context.workshopColors;
-    final color = passed ? wc.statusOk : wc.statusFault;
-    final bg = passed ? wc.statusOkBg : wc.statusFaultBg;
+    final isThisActive = runState.activeId == spec.id;
+    final canStart = allPreconditionsMet && !runState.isActive;
 
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bg,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withValues(alpha: 0.45)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(
-            passed ? Icons.check_circle_outline : Icons.cancel_outlined,
-            size: 15,
-            color: color,
-          ),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: monoStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w600,
-              color: color,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ActuatorCard extends StatelessWidget {
-  final _ActuatorSpec spec;
-  final bool isActive;
-  final bool canActivate;
-  final int remainingSeconds;
-  final double progress;
-  final VoidCallback onHoldStart;
-  final VoidCallback onHoldEnd;
-  final VoidCallback onRun5s;
-
-  const _ActuatorCard({
-    required this.spec,
-    required this.isActive,
-    required this.canActivate,
-    required this.remainingSeconds,
-    required this.progress,
-    required this.onHoldStart,
-    required this.onHoldEnd,
-    required this.onRun5s,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final wc = context.workshopColors;
-    final feedbackVal = isActive ? spec.activeFeedbackValue : 0.0;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: wc.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isActive ? wc.statusCaution : wc.borderSubtle,
-          width: isActive ? 1.8 : 1.0,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
             children: [
               Container(
-                padding: const EdgeInsets.all(7),
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
-                  color: (isActive ? wc.statusCaution : wc.accentCobalt)
-                      .withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(
-                  spec.icon,
-                  size: 18,
-                  color: isActive ? wc.statusCaution : wc.accentCobalt,
+                  color: isThisActive ? wc.statusWarn : wc.statusMuted,
+                  shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 10),
+              const SizedBox(width: 12),
               Expanded(
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Text(
-                      spec.name,
-                      style: const TextStyle(
-                        fontWeight: FontWeight.w600,
-                        fontSize: 13.5,
-                      ),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                    Text(
-                      spec.didHex,
-                      style: monoStyle(fontSize: 11, color: wc.textSecondary),
-                    ),
-                  ],
-                ),
-              ),
-              if (isActive)
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 8,
-                    vertical: 3,
-                  ),
-                  decoration: BoxDecoration(
-                    color: wc.statusCautionBg,
-                    borderRadius: BorderRadius.circular(5),
-                    border: Border.all(color: wc.statusCaution),
-                  ),
-                  child: Text(
-                    remainingSeconds > 0 ? 'ACTIVE ${remainingSeconds}s' : 'ENERGIZED',
-                    style: monoStyle(
-                      fontSize: 10.5,
-                      fontWeight: FontWeight.w700,
-                      color: wc.statusCaution,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            spec.safetyWarning ?? spec.description,
-            maxLines: 2,
-            overflow: TextOverflow.ellipsis,
-            style: TextStyle(
-              fontSize: 12,
-              color: spec.safetyWarning != null
-                  ? wc.statusWarn
-                  : wc.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 10),
-
-          // Live Feedback Readout Strip
-          Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 7),
-            decoration: BoxDecoration(
-              color: wc.surfaceInset,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: wc.borderSubtle),
-            ),
-            child: Row(
-              children: [
-                Text(
-                  '${spec.feedbackLabel}:',
-                  style: TextStyle(fontSize: 12, color: wc.textSecondary),
-                ),
-                const SizedBox(width: 8),
-                Text(
-                  '${feedbackVal.toStringAsFixed(1)} ${spec.feedbackUnit}',
-                  style: monoStyle(
-                    fontSize: 12.5,
-                    fontWeight: FontWeight.w700,
-                    color: isActive ? wc.statusCaution : wc.textPrimary,
-                  ),
-                ),
-                const Spacer(),
-                if (isActive && progress > 0)
-                  SizedBox(
-                    width: 64,
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(4),
-                      child: LinearProgressIndicator(
-                        value: progress,
-                        minHeight: 6,
-                        backgroundColor: wc.borderSubtle,
-                        valueColor:
-                            AlwaysStoppedAnimation<Color>(wc.statusCaution),
-                      ),
-                    ),
-                  )
-                else
-                  Text(
-                    isActive ? 'TRACKING' : 'STANDBY',
-                    style: monoStyle(
-                      fontSize: 10.5,
-                      color: isActive ? wc.statusOk : wc.statusMuted,
-                    ),
-                  ),
-              ],
-            ),
-          ),
-          const Spacer(),
-
-          // Controls: Hold-to-Activate & Timed 5s Run
-          Row(
-            children: [
-              Expanded(
-                child: Listener(
-                  onPointerDown: canActivate ? (_) => onHoldStart() : null,
-                  onPointerUp: canActivate ? (_) => onHoldEnd() : null,
-                  onPointerCancel: canActivate ? (_) => onHoldEnd() : null,
-                  child: Container(
-                    height: 44,
-                    alignment: Alignment.center,
-                    decoration: BoxDecoration(
-                      color: !canActivate
-                          ? wc.surfaceElevated
-                          : (isActive ? wc.statusCaution : wc.statusCautionBg),
-                      borderRadius: BorderRadius.circular(9),
-                      border: Border.all(
-                        color: canActivate
-                            ? wc.statusCaution
-                            : wc.borderSubtle,
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisAlignment: MainAxisAlignment.center,
+                    Row(
                       children: [
-                        Icon(
-                          Icons.touch_app_outlined,
-                          size: 16,
-                          color: !canActivate
-                              ? wc.statusMuted
-                              : (isActive ? Colors.white : wc.statusCaution),
+                        Flexible(
+                          child: Text(
+                            spec.name,
+                            style: TextStyle(
+                              fontSize: 13.5,
+                              fontWeight: FontWeight.w500,
+                              color: wc.textPrimary,
+                            ),
+                            overflow: TextOverflow.ellipsis,
+                          ),
                         ),
-                        const SizedBox(width: 6),
+                        const SizedBox(width: 8),
                         Text(
-                          'Hold to Activate',
-                          style: TextStyle(
-                            fontSize: 12.5,
-                            fontWeight: FontWeight.w700,
-                            color: !canActivate
-                                ? wc.statusMuted
-                                : (isActive ? Colors.white : wc.statusCaution),
+                          spec.didHex,
+                          style: monoStyle(
+                            fontSize: 11,
+                            color: wc.textSecondary,
                           ),
                         ),
                       ],
                     ),
-                  ),
+                    const SizedBox(height: 3),
+                    Text(
+                      isThisActive
+                          ? '${spec.feedbackLabel}: ${spec.activeFeedbackValue.toStringAsFixed(1)} ${spec.feedbackUnit} · ${runState.remainingSeconds}s remaining'
+                          : spec.description,
+                      style: isThisActive
+                          ? monoStyle(fontSize: 12, color: wc.statusWarn)
+                          : TextStyle(fontSize: 12.5, color: wc.textSecondary),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
                 ),
               ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                onPressed: canActivate ? onRun5s : null,
-                icon: const Icon(Icons.timer_outlined, size: 16),
-                label: const Text('Run 5s'),
-              ),
+              const SizedBox(width: 12),
+              if (isThisActive)
+                OutlinedButton(
+                  onPressed: () =>
+                      ref.read(_actuatorControlProvider.notifier).stopAll(),
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(68, 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    foregroundColor: wc.statusFault,
+                    side: BorderSide(color: wc.statusFault),
+                  ),
+                  child: const Text('Stop', style: TextStyle(fontSize: 12.5)),
+                )
+              else
+                OutlinedButton(
+                  onPressed: canStart
+                      ? () => ref
+                          .read(_actuatorControlProvider.notifier)
+                          .startTest(spec)
+                      : null,
+                  style: OutlinedButton.styleFrom(
+                    minimumSize: const Size(68, 34),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 12,
+                      vertical: 6,
+                    ),
+                    side: BorderSide(color: wc.borderSubtle),
+                  ),
+                  child: const Text('Test', style: TextStyle(fontSize: 12.5)),
+                ),
             ],
           ),
-        ],
-      ),
+        ),
+        if (isThisActive)
+          LinearProgressIndicator(
+            value: runState.progress,
+            minHeight: 2,
+            backgroundColor: wc.borderSubtle,
+            valueColor: AlwaysStoppedAnimation<Color>(wc.statusWarn),
+          ),
+      ],
     );
   }
 }

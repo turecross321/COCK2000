@@ -16,7 +16,9 @@ class FaultsTab extends ConsumerWidget {
 
     final targetIds = <String>{'rpm', 'coolant_temp', 'battery_voltage'};
     final desc = '${dtc.code} ${dtc.description}'.toLowerCase();
-    if (desc.contains('turbo') || desc.contains('boost') || desc.contains('pressure')) {
+    if (desc.contains('turbo') ||
+        desc.contains('boost') ||
+        desc.contains('pressure')) {
       targetIds.add('boost_pressure');
     }
     if (desc.contains('dpf') || desc.contains('fap') || desc.contains('soot')) {
@@ -45,26 +47,26 @@ class FaultsTab extends ConsumerWidget {
       builder: (ctx) => AlertDialog(
         backgroundColor: wc.surfaceCard,
         shape: RoundedRectangleBorder(
-          borderRadius: BorderRadius.circular(14),
-          side: BorderSide(color: wc.borderActive),
+          borderRadius: BorderRadius.circular(12),
+          side: BorderSide(color: wc.borderSubtle),
         ),
-        title: Text('Clear Faults in ${ecu.id}?'),
+        title: Text('Clear faults in ${ecu.id}?'),
         content: Text(
-          'This will archive a pre-clear snapshot of ${ecu.dtcCount} fault(s) and transmit UDS ClearDiagnosticInformation (0x14 FF FF) to ${ecu.name}.',
+          'A pre-clear snapshot of ${ecu.dtcCount} ${ecu.dtcCount == 1 ? 'fault' : 'faults'} will be saved before sending UDS 0x14 FF FF to ${ecu.name}.',
+          style: TextStyle(fontSize: 13, color: wc.textSecondary),
         ),
         actions: [
-          OutlinedButton(
+          TextButton(
             onPressed: () => Navigator.of(ctx).pop(false),
             child: const Text('Cancel'),
           ),
-          FilledButton.icon(
+          FilledButton(
             style: FilledButton.styleFrom(
               backgroundColor: wc.statusFault,
               foregroundColor: Colors.white,
             ),
             onPressed: () => Navigator.of(ctx).pop(true),
-            icon: const Icon(Icons.cleaning_services_outlined, size: 17),
-            label: const Text('Clear ECU Faults'),
+            child: const Text('Clear Faults'),
           ),
         ],
       ),
@@ -74,7 +76,7 @@ class FaultsTab extends ConsumerWidget {
       await ref.read(ecuNodesProvider.notifier).clearEcuDtcs(ecu.id);
       if (context.mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          SnackBar(content: Text('Cleared faults for ${ecu.id} (0x54 OK).')),
+          SnackBar(content: Text('Cleared faults for ${ecu.id}.')),
         );
       }
     }
@@ -86,183 +88,97 @@ class FaultsTab extends ConsumerWidget {
     final ecu = ref.watch(selectedEcuProvider);
 
     if (ecu == null) {
-      return const Center(child: Text('No ECU selected.'));
+      return Center(
+        child: Text(
+          'No ECU selected.',
+          style: TextStyle(color: wc.textSecondary),
+        ),
+      );
     }
-
-    final activeConfirmed =
-        ecu.dtcs.where((d) => d.active || d.confirmed).toList();
-    final pendingOnly =
-        ecu.dtcs.where((d) => d.pending && !d.active && !d.confirmed).toList();
-    final otherStored = ecu.dtcs
-        .where((d) => !d.active && !d.confirmed && !d.pending)
-        .toList();
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Action Bar
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: wc.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: wc.borderSubtle),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    ecu.dtcCount > 0
-                        ? Icons.report_problem_outlined
-                        : Icons.verified_outlined,
-                    size: 18,
-                    color: ecu.dtcCount > 0 ? wc.statusFault : wc.statusOk,
-                  ),
-                  const SizedBox(width: 8),
-                  Text(
-                    ecu.dtcCount == 0
-                        ? '${ecu.id} · Zero Faults Stored'
-                        : '${ecu.id} · ${activeConfirmed.length} Active/Confirmed · ${pendingOnly.length} Pending',
-                    style: monoStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: wc.textPrimary,
-                    ),
-                  ),
-                ],
+        // Quiet summary & Clear Faults action
+        Row(
+          children: [
+            Text(
+              ecu.dtcCount == 0
+                  ? 'No faults stored'
+                  : '${ecu.dtcCount} ${ecu.dtcCount == 1 ? 'fault' : 'faults'} stored',
+              style: monoStyle(fontSize: 12.5, color: wc.textSecondary),
+            ),
+            const Spacer(),
+            if (ecu.dtcCount > 0)
+              TextButton(
+                onPressed: () => _confirmClearEcu(context, ref, ecu),
+                style: TextButton.styleFrom(
+                  foregroundColor: wc.textSecondary,
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  minimumSize: Size.zero,
+                  tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                ),
+                child: const Text('Clear Faults'),
               ),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton.icon(
-                    onPressed: ecu.dtcCount > 0
-                        ? () => _confirmClearEcu(context, ref, ecu)
-                        : null,
-                    style: OutlinedButton.styleFrom(
-                      foregroundColor:
-                          ecu.dtcCount > 0 ? wc.statusFault : wc.textSecondary,
-                      side: BorderSide(
-                        color: ecu.dtcCount > 0
-                            ? wc.statusFault.withValues(alpha: 0.6)
-                            : wc.borderSubtle,
-                      ),
-                    ),
-                    icon: const Icon(Icons.delete_sweep_outlined, size: 17),
-                    label: const Text('Clear ECU Faults'),
-                  ),
-                ],
-              ),
-            ],
-          ),
+          ],
         ),
         const SizedBox(height: 12),
 
-        // DTC List or Healthy Empty State
+        // Flat expandable DTC list or calm empty state
         Expanded(
           child: ecu.dtcs.isEmpty
               ? Center(
-                  child: Container(
-                    padding: const EdgeInsets.all(28),
-                    decoration: BoxDecoration(
-                      color: wc.surfaceCard,
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(color: wc.borderSubtle),
-                    ),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Container(
-                          padding: const EdgeInsets.all(14),
-                          decoration: BoxDecoration(
-                            color: wc.statusOkBg,
-                            shape: BoxShape.circle,
-                          ),
-                          child: Icon(Icons.check_circle_outline,
-                              size: 36, color: wc.statusOk),
-                        ),
-                        const SizedBox(height: 14),
-                        Text(
-                          'No Fault Codes Present',
-                          style: Theme.of(context).textTheme.titleMedium,
-                        ),
-                        const SizedBox(height: 4),
-                        Text(
-                          '${ecu.name} reported 0 active, confirmed, or pending DTCs.',
-                          style: Theme.of(context).textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.check_circle_outline,
+                        size: 28,
+                        color: wc.statusOk,
+                      ),
+                      const SizedBox(height: 10),
+                      Text(
+                        'No fault codes present',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 4),
+                      Text(
+                        '${ecu.name} reported 0 active or pending DTCs.',
+                        style: TextStyle(fontSize: 13, color: wc.textSecondary),
+                      ),
+                    ],
                   ),
                 )
-              : ListView(
-                  children: [
-                    if (activeConfirmed.isNotEmpty) ...[
-                      _DtcSectionHeader(
-                        title: 'ACTIVE / CONFIRMED (${activeConfirmed.length})',
-                        color: wc.statusFault,
-                      ),
-                      const SizedBox(height: 8),
-                      for (final dtc in activeConfirmed) ...[
-                        _DtcCard(
+              : Container(
+                  decoration: BoxDecoration(
+                    color: wc.surfaceCard,
+                    borderRadius: BorderRadius.circular(10),
+                    border: Border.all(color: wc.borderSubtle),
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(10),
+                    child: ListView.separated(
+                      itemCount: ecu.dtcs.length,
+                      separatorBuilder: (_, __) =>
+                          Divider(height: 1, color: wc.borderSubtle),
+                      itemBuilder: (context, index) {
+                        final dtc = ecu.dtcs[index];
+                        return _ExpandableDtcRow(
+                          key: ValueKey('${ecu.id}_${dtc.code}'),
                           dtc: dtc,
-                          initiallyExpanded: true,
                           onPlotRelatedPids: () => _pinRelatedPids(ref, dtc),
                           onJumpRootCause: dtc.suspectedRootCauseEcu == null
                               ? null
                               : () {
-                                  ref.read(selectedEcuIdProvider.notifier).state =
-                                      dtc.suspectedRootCauseEcu!;
+                                  ref
+                                      .read(selectedEcuIdProvider.notifier)
+                                      .state = dtc.suspectedRootCauseEcu!;
                                 },
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ],
-                    if (pendingOnly.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      _DtcSectionHeader(
-                        title: 'PENDING / INTERMITTENT (${pendingOnly.length})',
-                        color: wc.statusWarn,
-                      ),
-                      const SizedBox(height: 8),
-                      for (final dtc in pendingOnly) ...[
-                        _DtcCard(
-                          dtc: dtc,
-                          initiallyExpanded: dtc.isCascadedSymptom,
-                          onPlotRelatedPids: () => _pinRelatedPids(ref, dtc),
-                          onJumpRootCause: dtc.suspectedRootCauseEcu == null
-                              ? null
-                              : () {
-                                  ref.read(selectedEcuIdProvider.notifier).state =
-                                      dtc.suspectedRootCauseEcu!;
-                                },
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ],
-                    if (otherStored.isNotEmpty) ...[
-                      const SizedBox(height: 6),
-                      _DtcSectionHeader(
-                        title: 'HISTORIC / STORED (${otherStored.length})',
-                        color: wc.statusMuted,
-                      ),
-                      const SizedBox(height: 8),
-                      for (final dtc in otherStored) ...[
-                        _DtcCard(
-                          dtc: dtc,
-                          initiallyExpanded: false,
-                          onPlotRelatedPids: () => _pinRelatedPids(ref, dtc),
-                        ),
-                        const SizedBox(height: 10),
-                      ],
-                    ],
-                  ],
+                        );
+                      },
+                    ),
+                  ),
                 ),
         ),
       ],
@@ -270,62 +186,31 @@ class FaultsTab extends ConsumerWidget {
   }
 }
 
-class _DtcSectionHeader extends StatelessWidget {
-  final String title;
-  final Color color;
-
-  const _DtcSectionHeader({required this.title, required this.color});
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(
-      children: [
-        Container(
-          width: 4,
-          height: 14,
-          decoration: BoxDecoration(
-            color: color,
-            borderRadius: BorderRadius.circular(2),
-          ),
-        ),
-        const SizedBox(width: 8),
-        Text(
-          title,
-          style: monoStyle(
-            fontSize: 11.5,
-            fontWeight: FontWeight.w700,
-            color: color,
-          ),
-        ),
-      ],
-    );
-  }
-}
-
-class _DtcCard extends StatefulWidget {
+class _ExpandableDtcRow extends StatefulWidget {
   final DtcItem dtc;
-  final bool initiallyExpanded;
   final VoidCallback onPlotRelatedPids;
   final VoidCallback? onJumpRootCause;
 
-  const _DtcCard({
+  const _ExpandableDtcRow({
+    super.key,
     required this.dtc,
-    required this.initiallyExpanded,
     required this.onPlotRelatedPids,
     this.onJumpRootCause,
   });
 
   @override
-  State<_DtcCard> createState() => _DtcCardState();
+  State<_ExpandableDtcRow> createState() => _ExpandableDtcRowState();
 }
 
-class _DtcCardState extends State<_DtcCard> {
-  late bool _expanded;
+class _ExpandableDtcRowState extends State<_ExpandableDtcRow> {
+  bool _expanded = false;
 
-  @override
-  void initState() {
-    super.initState();
-    _expanded = widget.initiallyExpanded;
+  String _statusLabel(DtcItem dtc) {
+    if (dtc.isCascadedSymptom) return 'Cascaded';
+    if (dtc.confirmed && dtc.milOn) return 'Confirmed · MIL';
+    if (dtc.confirmed || dtc.active) return 'Confirmed';
+    if (dtc.pending) return 'Pending';
+    return 'Stored';
   }
 
   @override
@@ -333,14 +218,13 @@ class _DtcCardState extends State<_DtcCard> {
     final wc = context.workshopColors;
     final dtc = widget.dtc;
     final isSevere = dtc.active || dtc.confirmed;
-    final accent = isSevere ? wc.statusFault : wc.statusWarn;
-    final statusHex =
-        '0x${dtc.statusMask.toRadixString(16).toUpperCase().padLeft(2, '0')}';
+    final dotColor = dtc.isCascadedSymptom
+        ? wc.statusWarn
+        : (isSevere ? wc.statusFault : wc.statusWarn);
+    final statusTextColor = isSevere ? wc.statusFault : wc.textSecondary;
 
-    // Assemble complete freeze-frame map including mileage & voltage if present
     final freezeEntries = <MapEntry<String, String>>[
-      if (dtc.mileageKm != null)
-        MapEntry('Odometer', '${dtc.mileageKm} km'),
+      if (dtc.mileageKm != null) MapEntry('Odometer', '${dtc.mileageKm} km'),
       if (dtc.voltageV != null)
         MapEntry('Battery Voltage', '${dtc.voltageV!.toStringAsFixed(1)} V'),
       ...dtc.freezeFrame.entries.where(
@@ -348,246 +232,150 @@ class _DtcCardState extends State<_DtcCard> {
       ),
     ];
 
-    return Container(
-      decoration: BoxDecoration(
-        color: wc.surfaceCard,
-        borderRadius: BorderRadius.circular(10),
-        border: Border.all(
-          color: _expanded ? accent.withValues(alpha: 0.65) : wc.borderSubtle,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          InkWell(
-            onTap: () => setState(() => _expanded = !_expanded),
-            borderRadius: BorderRadius.circular(10),
-            child: Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 10,
-                          vertical: 5,
-                        ),
-                        decoration: BoxDecoration(
-                          color: accent.withValues(alpha: 0.16),
-                          borderRadius: BorderRadius.circular(6),
-                          border: Border.all(
-                            color: accent.withValues(alpha: 0.45),
-                          ),
-                        ),
-                        child: Text(
-                          dtc.code,
-                          style: monoStyle(
-                            fontSize: 14,
-                            fontWeight: FontWeight.w700,
-                            color: accent,
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 12),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              dtc.description,
-                              style: const TextStyle(
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
-                              ),
-                            ),
-                            const SizedBox(height: 6),
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                if (dtc.confirmed)
-                                  _StatusPill('CONFIRMED', wc.statusFault),
-                                if (dtc.active)
-                                  _StatusPill('ACTIVE', wc.statusFault),
-                                if (dtc.milOn)
-                                  _StatusPill('MIL ON', wc.statusCaution),
-                                if (dtc.pending)
-                                  _StatusPill('PENDING', wc.statusWarn),
-                                _StatusPill('MASK $statusHex', wc.statusMuted),
-                                if (dtc.isCascadedSymptom)
-                                  InkWell(
-                                    onTap: widget.onJumpRootCause,
-                                    borderRadius: BorderRadius.circular(4),
-                                    child: Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 7,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: wc.statusBusBg,
-                                        borderRadius: BorderRadius.circular(4),
-                                        border: Border.all(
-                                          color: wc.statusBus
-                                              .withValues(alpha: 0.55),
-                                        ),
-                                      ),
-                                      child: Row(
-                                        mainAxisSize: MainAxisSize.min,
-                                        children: [
-                                          Icon(Icons.call_split_rounded,
-                                              size: 12, color: wc.statusBus),
-                                          const SizedBox(width: 4),
-                                          Text(
-                                            'CASCADED · ROOT: ${dtc.suspectedRootCauseEcu ?? 'UNKNOWN'}',
-                                            style: monoStyle(
-                                              fontSize: 10.5,
-                                              fontWeight: FontWeight.w700,
-                                              color: wc.statusBus,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                  ),
-                              ],
-                            ),
-                          ],
-                        ),
-                      ),
-                      const SizedBox(width: 8),
-                      Icon(
-                        _expanded
-                            ? Icons.keyboard_arrow_up_rounded
-                            : Icons.keyboard_arrow_down_rounded,
-                        color: wc.textSecondary,
-                      ),
-                    ],
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        InkWell(
+          onTap: () => setState(() => _expanded = !_expanded),
+          child: Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColor,
+                    shape: BoxShape.circle,
                   ),
-                ],
-              ),
+                ),
+                const SizedBox(width: 12),
+                SizedBox(
+                  width: 76,
+                  child: Text(
+                    dtc.code,
+                    style: monoStyle(
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w600,
+                      color: wc.textPrimary,
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    dtc.description,
+                    style: TextStyle(fontSize: 13.5, color: wc.textPrimary),
+                    maxLines: _expanded ? 3 : 1,
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 16),
+                Text(
+                  _statusLabel(dtc),
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    fontWeight: isSevere ? FontWeight.w500 : FontWeight.w400,
+                    color: statusTextColor,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Icon(
+                  _expanded
+                      ? Icons.keyboard_arrow_up_rounded
+                      : Icons.keyboard_arrow_down_rounded,
+                  size: 18,
+                  color: wc.textSecondary,
+                ),
+              ],
             ),
           ),
-          if (_expanded) ...[
-            const Divider(height: 1),
-            Padding(
-              padding: const EdgeInsets.all(14),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
+        ),
+        AnimatedCrossFade(
+          firstChild: const SizedBox.shrink(),
+          secondChild: Container(
+            color: wc.surfaceInset,
+            padding: const EdgeInsets.fromLTRB(35, 14, 20, 16),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (freezeEntries.isEmpty)
                   Text(
-                    'FREEZE-FRAME SNAPSHOT',
-                    style: monoStyle(
-                      fontSize: 11,
-                      fontWeight: FontWeight.w700,
-                      color: wc.textSecondary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  if (freezeEntries.isEmpty)
-                    Text(
-                      'No freeze-frame environmental data stored by ECU for this DTC.',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    )
-                  else
-                    Container(
-                      padding: const EdgeInsets.all(10),
-                      decoration: BoxDecoration(
-                        color: wc.surfaceInset,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(color: wc.borderSubtle),
-                      ),
-                      child: Wrap(
-                        spacing: 16,
-                        runSpacing: 10,
-                        children: [
-                          for (final entry in freezeEntries)
-                            SizedBox(
-                              width: 210,
-                              child: Row(
-                                mainAxisAlignment:
-                                    MainAxisAlignment.spaceBetween,
-                                children: [
-                                  Flexible(
-                                    child: Text(
-                                      entry.key,
-                                      style: TextStyle(
-                                        fontSize: 12,
-                                        color: wc.textSecondary,
-                                      ),
-                                      overflow: TextOverflow.ellipsis,
-                                    ),
-                                  ),
-                                  const SizedBox(width: 8),
-                                  Text(
-                                    entry.value,
-                                    style: monoStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w700,
-                                      color: wc.textPrimary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                        ],
-                      ),
-                    ),
-                  const SizedBox(height: 12),
+                    'No freeze-frame data stored for this fault.',
+                    style: TextStyle(fontSize: 12.5, color: wc.textSecondary),
+                  )
+                else
                   Wrap(
-                    spacing: 8,
-                    runSpacing: 8,
+                    spacing: 28,
+                    runSpacing: 10,
                     children: [
-                      FilledButton.tonalIcon(
-                        onPressed: widget.onPlotRelatedPids,
-                        icon: const Icon(Icons.show_chart_rounded, size: 17),
-                        label: const Text('Plot Related PIDs'),
-                      ),
-                      if (dtc.isCascadedSymptom &&
-                          widget.onJumpRootCause != null)
-                        OutlinedButton.icon(
-                          onPressed: widget.onJumpRootCause,
-                          icon: const Icon(Icons.open_in_new_rounded, size: 16),
-                          label: Text(
-                            'Jump to Root Cause (${dtc.suspectedRootCauseEcu})',
+                      for (final entry in freezeEntries)
+                        SizedBox(
+                          width: 220,
+                          child: Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Flexible(
+                                child: Text(
+                                  entry.key,
+                                  style: TextStyle(
+                                    fontSize: 12.5,
+                                    color: wc.textSecondary,
+                                  ),
+                                  overflow: TextOverflow.ellipsis,
+                                ),
+                              ),
+                              const SizedBox(width: 8),
+                              Text(
+                                entry.value,
+                                style: monoStyle(
+                                  fontSize: 12.5,
+                                  fontWeight: FontWeight.w600,
+                                  color: wc.textPrimary,
+                                ),
+                              ),
+                            ],
                           ),
                         ),
                     ],
                   ),
-                ],
-              ),
+                const SizedBox(height: 14),
+                Row(
+                  children: [
+                    OutlinedButton.icon(
+                      onPressed: widget.onPlotRelatedPids,
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 12,
+                          vertical: 6,
+                        ),
+                        side: BorderSide(color: wc.borderSubtle),
+                      ),
+                      icon: const Icon(Icons.show_chart_rounded, size: 15),
+                      label: const Text(
+                        'Plot PIDs',
+                        style: TextStyle(fontSize: 12.5),
+                      ),
+                    ),
+                    if (dtc.isCascadedSymptom &&
+                        widget.onJumpRootCause != null) ...[
+                      const SizedBox(width: 10),
+                      TextButton(
+                        onPressed: widget.onJumpRootCause,
+                        child: Text('Inspect ${dtc.suspectedRootCauseEcu}'),
+                      ),
+                    ],
+                  ],
+                ),
+              ],
             ),
-          ],
-        ],
-      ),
-    );
-  }
-}
-
-class _StatusPill extends StatelessWidget {
-  final String label;
-  final Color color;
-
-  const _StatusPill(this.label, this.color);
-
-  @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 7, vertical: 2),
-      decoration: BoxDecoration(
-        color: color.withValues(alpha: 0.15),
-        borderRadius: BorderRadius.circular(4),
-      ),
-      child: Text(
-        label,
-        style: monoStyle(
-          fontSize: 10.5,
-          fontWeight: FontWeight.w700,
-          color: color,
+          ),
+          crossFadeState:
+              _expanded ? CrossFadeState.showSecond : CrossFadeState.showFirst,
+          duration: const Duration(milliseconds: 180),
         ),
-      ),
+      ],
     );
   }
 }

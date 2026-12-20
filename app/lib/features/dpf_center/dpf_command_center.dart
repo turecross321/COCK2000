@@ -1,289 +1,331 @@
-import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../../models/diagnostic_models.dart';
 import '../../state/diagnostic_state.dart';
 import '../../theme/workshop_theme.dart';
 
-/// Dedicated PSA DPF / FAP, Eolys & AdBlue Command Center.
+/// Dedicated PSA DPF / FAP & Eolys Command Center.
 class DpfCommandCenterScreen extends ConsumerWidget {
   const DpfCommandCenterScreen({super.key});
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.workshopColors;
+    final c = context.workshopColors;
     final dpf = ref.watch(dpfStatusProvider);
-    final voltageAsync = ref.watch(batteryVoltageProvider);
-    final voltage = voltageAsync.valueOrNull ?? 12.6;
+    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
     final vehicle = ref.watch(activeGarageVehicleProvider);
     final pids = ref.watch(livePidsProvider);
 
-    final coolantPid = pids.where((p) => p.id == 'coolant_temp').firstOrNull;
-    final coolantTempC = coolantPid?.value ?? 88.0;
-    final speedPid = pids.where((p) => p.id == 'vehicle_speed').firstOrNull;
-    final vehicleSpeedKmh = speedPid?.value ?? 0.0;
+    final coolantTempC =
+        pids.where((p) => p.id == 'coolant_temp').firstOrNull?.value ?? 88.0;
+    final vehicleSpeedKmh =
+        pids.where((p) => p.id == 'vehicle_speed').firstOrNull?.value ?? 0.0;
 
     final battOk = voltage >= 12.2;
     final coolantOk = coolantTempC >= 65.0;
     final stationaryOk = vehicleSpeedKmh <= 1.0;
 
-    final eolysPct = dpf.eolysCapacityMl > 0
+    final eolysFrac = dpf.eolysCapacityMl > 0
         ? (dpf.eolysRemainingMl / dpf.eolysCapacityMl).clamp(0.0, 1.0)
         : 0.0;
+    final eolysPct = (eolysFrac * 100).round();
+    final cyclePct = dpf.avgRegenDistanceKm > 0
+        ? ((dpf.kmSinceLastRegen / dpf.avgRegenDistanceKm) * 100)
+            .clamp(0, 100)
+            .round()
+        : 0;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header Banner
-          _HeaderCard(
-            vehicle: vehicle,
-            dpf: dpf,
-            onAbortRegen: () =>
-                ref.read(dpfStatusProvider.notifier).stopRegen(),
-          ),
-
-          const SizedBox(height: 16),
-
-          // Primary Visual Radial Gauges (Soot Load %, Soot Mass g, Diff Pressure mbar, EGT °C)
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 1000
-                  ? 4
-                  : (constraints.maxWidth >= 600 ? 2 : 1);
-              const spacing = 12.0;
-              final tileWidth =
-                  (constraints.maxWidth - spacing * (cols - 1)) / cols;
-
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
-                children: [
-                  SizedBox(
-                    width: tileWidth,
-                    child: _RadialGaugeCard(
-                      title: 'Soot Load',
-                      subtitle: 'FAP Clogging Index',
-                      valueText: '${dpf.sootLoadPercent.toStringAsFixed(1)}%',
-                      fraction: (dpf.sootLoadPercent / 100.0).clamp(0.0, 1.0),
-                      color: dpf.sootLoadPercent >= 75
-                          ? colors.statusFault
-                          : (dpf.sootLoadPercent >= 50
-                              ? colors.statusWarn
-                              : colors.statusOk),
-                      rangeLabel: '0% – 100%',
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _RadialGaugeCard(
-                      title: 'Soot Mass',
-                      subtitle: 'Estimated Particulate',
-                      valueText: '${dpf.sootMassGrams.toStringAsFixed(1)} g',
-                      fraction: (dpf.sootMassGrams / 45.0).clamp(0.0, 1.0),
-                      color: dpf.sootMassGrams >= 32
-                          ? colors.statusFault
-                          : (dpf.sootMassGrams >= 20
-                              ? colors.statusWarn
-                              : colors.statusOk),
-                      rangeLabel: '0 – 45 g',
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _RadialGaugeCard(
-                      title: 'Diff. Pressure',
-                      subtitle: 'Upstream vs. Downstream',
-                      valueText:
-                          '${dpf.diffPressureMbar.toStringAsFixed(1)} mbar',
-                      fraction: (dpf.diffPressureMbar / 200.0).clamp(0.0, 1.0),
-                      color: dpf.diffPressureMbar >= 100
-                          ? colors.statusFault
-                          : (dpf.diffPressureMbar >= 45
-                              ? colors.statusWarn
-                              : colors.statusBus),
-                      rangeLabel: '0 – 200 mbar',
-                    ),
-                  ),
-                  SizedBox(
-                    width: tileWidth,
-                    child: _RadialGaugeCard(
-                      title: 'Exhaust Gas Temp',
-                      subtitle: dpf.regenActive
-                          ? 'Post-Injection Active'
-                          : 'Upstream Catalyst',
-                      valueText: '${dpf.exhaustTempC.toStringAsFixed(0)} °C',
-                      fraction: (dpf.exhaustTempC / 750.0).clamp(0.0, 1.0),
-                      color: dpf.exhaustTempC >= 520
-                          ? colors.statusCaution
-                          : colors.accentCobalt,
-                      rangeLabel: '0 – 750 °C',
-                    ),
-                  ),
-                ],
-              );
-            },
-          ),
-
-          const SizedBox(height: 16),
-
-          // Eolys Additive Tank Level + Regeneration Telemetry Row
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final wide = constraints.maxWidth >= 820;
-              final eolysCard = _EolysTankCard(
-                remainingMl: dpf.eolysRemainingMl,
-                capacityMl: dpf.eolysCapacityMl,
-                fraction: eolysPct,
-              );
-              final regenCard = _RegenTelemetryCard(dpf: dpf);
-
-              if (wide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 5, child: eolysCard),
-                    const SizedBox(width: 12),
-                    Expanded(flex: 6, child: regenCard),
-                  ],
-                );
-              }
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  eolysCard,
-                  const SizedBox(height: 12),
-                  regenCard,
-                ],
-              );
-            },
-          ),
-
-          const SizedBox(height: 20),
-
-          // Safe Maintenance Quick-Actions Section
-          Row(
+      padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 20),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 960),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Icon(Icons.build_circle_rounded,
-                  size: 18, color: colors.statusCaution),
-              const SizedBox(width: 8),
-              Text(
-                'GUIDED MAINTENANCE & SERVICE ROUTINES',
-                style: Theme.of(context).textTheme.labelSmall?.copyWith(
-                      fontSize: 12,
-                      fontWeight: FontWeight.w700,
-                      letterSpacing: 0.7,
-                      color: colors.textSecondary,
-                    ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final cols = constraints.maxWidth >= 960 ? 3 : 1;
-              const spacing = 12.0;
-              final width =
-                  (constraints.maxWidth - spacing * (cols - 1)) / cols;
-
-              return Wrap(
-                spacing: spacing,
-                runSpacing: spacing,
+              // Clean page header
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.center,
                 children: [
-                  // 1. Guided Forced Regeneration
-                  SizedBox(
-                    width: width,
-                    child: _QuickActionCard(
-                      icon: Icons.local_fire_department_rounded,
-                      accentColor: colors.statusCaution,
-                      title: 'Guided Forced Regeneration',
-                      description:
-                          'Runs stationary post-injection burn-off (~3,000 rpm, ~600 °C EGT) to clear accumulated FAP soot. Park outdoors away from flammable surfaces.',
-                      badges: [
-                        _PreconditionBadge(
-                          label: 'Battery ${voltage.toStringAsFixed(1)}V',
-                          met: battOk,
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          'DPF Command Center',
+                          style: Theme.of(context).textTheme.headlineSmall,
                         ),
-                        _PreconditionBadge(
-                          label: 'Coolant ${coolantTempC.toStringAsFixed(0)}°C',
-                          met: coolantOk,
-                        ),
-                        _PreconditionBadge(
-                          label: stationaryOk ? 'Stationary 0 km/h' : 'Moving',
-                          met: stationaryOk,
+                        const SizedBox(height: 2),
+                        Text(
+                          '${vehicle.make} ${vehicle.model} · EDC16C34 + ADDGO3',
+                          style: Theme.of(context).textTheme.bodySmall,
                         ),
                       ],
-                      actionLabel: dpf.regenActive
-                          ? 'Abort Regeneration Safely'
-                          : 'Start Forced Regeneration',
+                    ),
+                  ),
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: dpf.regenActive ? c.statusCaution : c.statusOk,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 7),
+                  Text(
+                    dpf.regenActive ? 'Regeneration active' : 'Regen idle',
+                    style: TextStyle(
+                      fontSize: 12.5,
+                      fontWeight: FontWeight.w500,
+                      color: dpf.regenActive ? c.statusCaution : c.textSecondary,
+                    ),
+                  ),
+                  if (dpf.regenActive) ...[
+                    const SizedBox(width: 12),
+                    OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 34),
+                        padding: const EdgeInsets.symmetric(horizontal: 12),
+                        foregroundColor: c.statusFault,
+                        side: BorderSide(color: c.borderSubtle),
+                      ),
+                      onPressed: () {
+                        ref.read(dpfStatusProvider.notifier).stopRegen();
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(
+                            content: Text('Forced regeneration aborted.'),
+                          ),
+                        );
+                      },
+                      child: const Text('Abort'),
+                    ),
+                  ],
+                ],
+              ),
+
+              const SizedBox(height: 20),
+
+              // 4-Metric Summary Strip
+              Container(
+                decoration: BoxDecoration(
+                  color: c.surfaceCard,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                child: LayoutBuilder(
+                  builder: (context, constraints) {
+                    final metrics = [
+                      _MetricData(
+                        label: 'Soot Load',
+                        value: '${dpf.sootLoadPercent.toStringAsFixed(0)}%',
+                        detail: '${dpf.sootMassGrams.toStringAsFixed(1)} g',
+                        fraction: (dpf.sootLoadPercent / 100.0).clamp(0.0, 1.0),
+                        barColor: dpf.sootLoadPercent >= 75
+                            ? c.statusFault
+                            : (dpf.sootLoadPercent >= 50
+                                ? c.statusWarn
+                                : c.accentCobalt),
+                      ),
+                      _MetricData(
+                        label: 'Diff Pressure',
+                        value: '${dpf.diffPressureMbar.toStringAsFixed(1)} mbar',
+                        detail: '0–200 mbar',
+                        fraction:
+                            (dpf.diffPressureMbar / 200.0).clamp(0.0, 1.0),
+                        barColor: dpf.diffPressureMbar >= 100
+                            ? c.statusFault
+                            : (dpf.diffPressureMbar >= 45
+                                ? c.statusWarn
+                                : c.accentCobalt),
+                      ),
+                      _MetricData(
+                        label: 'Exhaust Temp',
+                        value: '${dpf.exhaustTempC.toStringAsFixed(0)} °C',
+                        detail: dpf.regenActive ? 'Post-injection' : 'Upstream',
+                        fraction: (dpf.exhaustTempC / 750.0).clamp(0.0, 1.0),
+                        barColor: dpf.exhaustTempC >= 520
+                            ? c.statusCaution
+                            : c.accentCobalt,
+                      ),
+                      _MetricData(
+                        label: 'Eolys Tank',
+                        value: '${dpf.eolysRemainingMl.toStringAsFixed(0)} mL',
+                        detail:
+                            '$eolysPct% of ${dpf.eolysCapacityMl.toStringAsFixed(0)} mL',
+                        fraction: eolysFrac,
+                        barColor: eolysFrac <= 0.15
+                            ? c.statusFault
+                            : (eolysFrac <= 0.30
+                                ? c.statusWarn
+                                : c.accentCobalt),
+                      ),
+                    ];
+
+                    if (constraints.maxWidth >= 680) {
+                      return IntrinsicHeight(
+                        child: Row(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            for (int i = 0; i < metrics.length; i++) ...[
+                              if (i > 0)
+                                VerticalDivider(width: 1, color: c.borderSubtle),
+                              Expanded(child: _MetricCell(data: metrics[i])),
+                            ],
+                          ],
+                        ),
+                      );
+                    }
+
+                    return Column(
+                      children: [
+                        Row(
+                          children: [
+                            Expanded(child: _MetricCell(data: metrics[0])),
+                            Container(width: 1, height: 84, color: c.borderSubtle),
+                            Expanded(child: _MetricCell(data: metrics[1])),
+                          ],
+                        ),
+                        Divider(height: 1, color: c.borderSubtle),
+                        Row(
+                          children: [
+                            Expanded(child: _MetricCell(data: metrics[2])),
+                            Container(width: 1, height: 84, color: c.borderSubtle),
+                            Expanded(child: _MetricCell(data: metrics[3])),
+                          ],
+                        ),
+                      ],
+                    );
+                  },
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Simple 2-line Regeneration Summary
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 2, vertical: 4),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Last regen ${dpf.kmSinceLastRegen} km ago · Avg interval ${dpf.avgRegenDistanceKm} km',
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: c.textPrimary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      eolysFrac <= 0.15
+                          ? '$cyclePct% of typical cycle · Low Eolys level — refill pouch soon.'
+                          : '$cyclePct% of typical cycle · Eolys est. ~${(dpf.eolysRemainingMl * 75).round()} km remaining.',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        color: eolysFrac <= 0.15
+                            ? c.statusFault
+                            : c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 20),
+
+              // Section label
+              Text(
+                'SERVICE ROUTINES',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              const SizedBox(height: 8),
+
+              // Clean Action List
+              Container(
+                decoration: BoxDecoration(
+                  color: c.surfaceCard,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                child: Column(
+                  children: [
+                    _ServiceActionRow(
+                      title: 'Forced Regeneration',
+                      subtitle:
+                          'Stationary post-injection burn-off (~3,000 rpm, ~600 °C EGT). Park outdoors.',
+                      buttonLabel: dpf.regenActive ? 'Abort' : 'Run',
                       isDestructive: dpf.regenActive,
-                      enabled: dpf.regenActive ||
-                          (battOk && coolantOk && stationaryOk),
                       onPressed: () {
                         if (dpf.regenActive) {
                           ref.read(dpfStatusProvider.notifier).stopRegen();
                           ScaffoldMessenger.of(context).showSnackBar(
                             const SnackBar(
-                              content: Text(
-                                'Forced DPF regeneration safely aborted.',
-                              ),
+                              content: Text('Forced regeneration aborted.'),
                             ),
                           );
-                        } else {
-                          _confirmAndRun(
-                            context,
-                            title: 'Start Forced Stationary Regeneration?',
-                            body:
-                                'Engine speed will rise automatically to ~3,000 RPM and exhaust temperature will exceed 600 °C.\n\n'
-                                'Confirm the vehicle is parked outdoors, handbrake engaged, and area behind the exhaust is clear.',
-                            confirmLabel: 'Start Regeneration',
-                            onConfirm: () {
-                              ref
-                                  .read(dpfStatusProvider.notifier)
-                                  .startForcedRegen();
-                            },
-                          );
+                          return;
                         }
+                        _showPreconditionDialog(
+                          context,
+                          title: 'Forced Regeneration',
+                          description:
+                              'Engine speed will rise to ~3,000 rpm and exhaust temperature will exceed 600 °C. Confirm the vehicle is outdoors with handbrake engaged.',
+                          preconditions: [
+                            _Precondition(
+                              label:
+                                  'Battery ≥ 12.2 V (${voltage.toStringAsFixed(1)} V)',
+                              met: battOk,
+                            ),
+                            _Precondition(
+                              label:
+                                  'Coolant ≥ 65 °C (${coolantTempC.toStringAsFixed(0)} °C)',
+                              met: coolantOk,
+                            ),
+                            _Precondition(
+                              label: stationaryOk
+                                  ? 'Vehicle stationary (0 km/h)'
+                                  : 'Vehicle moving (${vehicleSpeedKmh.toStringAsFixed(0)} km/h)',
+                              met: stationaryOk,
+                            ),
+                          ],
+                          confirmLabel: 'Start Regeneration',
+                          onConfirm: () {
+                            ref
+                                .read(dpfStatusProvider.notifier)
+                                .startForcedRegen();
+                          },
+                        );
                       },
                     ),
-                  ),
-
-                  // 2. Reset Eolys Additive Counter
-                  SizedBox(
-                    width: width,
-                    child: _QuickActionCard(
-                      icon: Icons.water_drop_rounded,
-                      accentColor: colors.statusBus,
-                      title: 'Reset Eolys Additive Counter After Pouch Refill',
-                      description:
-                          'Resets the cerine additive reservoir counter in both ADDGO3 Additive Pump (0x6B0) and Engine ECU after refilling or replacing the Eolys pouch.',
-                      badges: [
-                        _PreconditionBadge(
-                          label: 'Battery ${voltage.toStringAsFixed(1)}V',
-                          met: battOk,
-                        ),
-                        _PreconditionBadge(
-                          label: 'ADDGO3 Online',
-                          met: true,
-                        ),
-                        _PreconditionBadge(
-                          label: dpf.regenActive ? 'Regen Active' : 'Regen Idle',
-                          met: !dpf.regenActive,
-                        ),
-                      ],
-                      actionLabel: 'Reset Eolys Counter',
-                      enabled: battOk && !dpf.regenActive,
+                    Divider(height: 1, color: c.borderSubtle),
+                    _ServiceActionRow(
+                      title: 'Reset Eolys Counter',
+                      subtitle:
+                          'Resets additive reservoir level to 100% in ADDGO3 and Engine ECU after pouch refill.',
+                      buttonLabel: 'Run',
                       onPressed: () {
-                        _confirmAndRun(
+                        _showPreconditionDialog(
                           context,
-                          title: 'Reset Eolys Additive Counter?',
-                          body:
-                              'This resets the Eolys reservoir level to ${dpf.eolysCapacityMl.toStringAsFixed(0)} mL (100%). '
-                              'Only execute this routine after physically refilling or replacing the Eolys pouch/tank.',
+                          title: 'Reset Eolys Counter',
+                          description:
+                              'Sets reservoir counter to ${dpf.eolysCapacityMl.toStringAsFixed(0)} mL (100%). Only run after physically refilling or replacing the Eolys pouch.',
+                          preconditions: [
+                            _Precondition(
+                              label:
+                                  'Battery ≥ 12.2 V (${voltage.toStringAsFixed(1)} V)',
+                              met: battOk,
+                            ),
+                            const _Precondition(
+                              label: 'ADDGO3 additive pump online',
+                              met: true,
+                            ),
+                            _Precondition(
+                              label: dpf.regenActive
+                                  ? 'Regeneration currently active'
+                                  : 'Regeneration idle',
+                              met: !dpf.regenActive,
+                            ),
+                          ],
                           confirmLabel: 'Reset Counter',
                           onConfirm: () {
                             ref
@@ -291,547 +333,213 @@ class DpfCommandCenterScreen extends ConsumerWidget {
                                 .resetEolysCounter();
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text(
-                                  'Eolys additive counter reset to 100% in ADDGO3 & Engine ECU.',
-                                ),
+                                content: Text('Eolys additive counter reset.'),
                               ),
                             );
                           },
                         );
                       },
                     ),
-                  ),
-
-                  // 3. Reset DPF After Replacement
-                  SizedBox(
-                    width: width,
-                    child: _QuickActionCard(
-                      icon: Icons.autorenew_rounded,
-                      accentColor: colors.statusOk,
-                      title: 'Reset DPF After Replacement',
-                      description:
-                          'Clears ash/cerine accumulation counters, resets soot mass to 0 g, and re-learns differential pressure sensor baseline after fitting a new or cleaned FAP.',
-                      badges: [
-                        _PreconditionBadge(
-                          label: 'Battery ${voltage.toStringAsFixed(1)}V',
-                          met: battOk,
-                        ),
-                        _PreconditionBadge(
-                          label: 'EGT ${dpf.exhaustTempC.toStringAsFixed(0)}°C',
-                          met: dpf.exhaustTempC < 400,
-                        ),
-                        _PreconditionBadge(
-                          label: dpf.regenActive ? 'Regen Active' : 'Regen Idle',
-                          met: !dpf.regenActive,
-                        ),
-                      ],
-                      actionLabel: 'Reset DPF Replacement',
-                      enabled:
-                          battOk && !dpf.regenActive && dpf.exhaustTempC < 400,
+                    Divider(height: 1, color: c.borderSubtle),
+                    _ServiceActionRow(
+                      title: 'Reset DPF Replacement',
+                      subtitle:
+                          'Zeros ash/soot counters and re-learns differential pressure baseline for a new or cleaned FAP.',
+                      buttonLabel: 'Run',
                       onPressed: () {
-                        _confirmAndRun(
+                        _showPreconditionDialog(
                           context,
-                          title: 'Reset DPF / FAP Replacement Counters?',
-                          body:
-                              'This zeros the soot mass, ash/cerine counter, and distance since last regeneration in the Engine ECU.\n\n'
-                              'Only run after installing a new or professionally cleaned particle filter.',
-                          confirmLabel: 'Reset DPF Counters',
+                          title: 'Reset DPF Replacement',
+                          description:
+                              'Clears soot mass, ash/cerine counters, and distance since last regeneration. Only run after installing a new or cleaned filter.',
+                          preconditions: [
+                            _Precondition(
+                              label:
+                                  'Battery ≥ 12.2 V (${voltage.toStringAsFixed(1)} V)',
+                              met: battOk,
+                            ),
+                            _Precondition(
+                              label:
+                                  'Exhaust temp < 400 °C (${dpf.exhaustTempC.toStringAsFixed(0)} °C)',
+                              met: dpf.exhaustTempC < 400,
+                            ),
+                            _Precondition(
+                              label: dpf.regenActive
+                                  ? 'Regeneration currently active'
+                                  : 'Regeneration idle',
+                              met: !dpf.regenActive,
+                            ),
+                          ],
+                          confirmLabel: 'Reset DPF',
                           onConfirm: () {
                             ref
                                 .read(dpfStatusProvider.notifier)
                                 .resetDpfReplaced();
                             ScaffoldMessenger.of(context).showSnackBar(
                               const SnackBar(
-                                content: Text(
-                                  'DPF replacement counters reset successfully.',
-                                ),
+                                content:
+                                    Text('DPF replacement counters reset.'),
                               ),
                             );
                           },
                         );
                       },
                     ),
-                  ),
-                ],
-              );
-            },
+                  ],
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
     );
   }
 
-  Future<void> _confirmAndRun(
+  Future<void> _showPreconditionDialog(
     BuildContext context, {
     required String title,
-    required String body,
+    required String description,
+    required List<_Precondition> preconditions,
     required String confirmLabel,
     required VoidCallback onConfirm,
   }) async {
+    final allMet = preconditions.every((p) => p.met);
+
     final confirmed = await showDialog<bool>(
       context: context,
-      builder: (ctx) => AlertDialog(
-        title: Text(title),
-        content: Text(body),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
+      builder: (ctx) {
+        final c = ctx.workshopColors;
+        return AlertDialog(
+          title: Text(title),
+          content: SizedBox(
+            width: 420,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  description,
+                  style: Theme.of(ctx).textTheme.bodyMedium?.copyWith(
+                        color: c.textSecondary,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                Text(
+                  'PRECONDITIONS',
+                  style: Theme.of(ctx).textTheme.labelSmall,
+                ),
+                const SizedBox(height: 8),
+                for (final p in preconditions)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Row(
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            color: p.met ? c.statusOk : c.statusFault,
+                            shape: BoxShape.circle,
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            p.label,
+                            style: TextStyle(
+                              fontSize: 13,
+                              color: p.met ? c.textPrimary : c.statusFault,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
           ),
-          FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            child: Text(confirmLabel),
-          ),
-        ],
-      ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: allMet ? () => Navigator.of(ctx).pop(true) : null,
+              child: Text(confirmLabel),
+            ),
+          ],
+        );
+      },
     );
+
     if (confirmed == true) {
       onConfirm();
     }
   }
 }
 
-class _HeaderCard extends StatelessWidget {
-  final GarageVehicle vehicle;
-  final DpfStatus dpf;
-  final VoidCallback onAbortRegen;
+class _MetricData {
+  final String label;
+  final String value;
+  final String detail;
+  final double fraction;
+  final Color barColor;
 
-  const _HeaderCard({
-    required this.vehicle,
-    required this.dpf,
-    required this.onAbortRegen,
+  const _MetricData({
+    required this.label,
+    required this.value,
+    required this.detail,
+    required this.fraction,
+    required this.barColor,
   });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: dpf.regenActive
-              ? colors.statusCaution.withValues(alpha: 0.8)
-              : colors.borderSubtle,
-          width: dpf.regenActive ? 1.5 : 1.0,
-        ),
-      ),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                width: 44,
-                height: 44,
-                decoration: BoxDecoration(
-                  color: (dpf.regenActive
-                          ? colors.statusCaution
-                          : colors.accentCobalt)
-                      .withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(11),
-                ),
-                child: Icon(
-                  dpf.regenActive
-                      ? Icons.local_fire_department_rounded
-                      : Icons.filter_alt_rounded,
-                  color: dpf.regenActive
-                      ? colors.statusCaution
-                      : colors.accentCobalt,
-                  size: 24,
-                ),
-              ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'PSA DPF / FAP & Eolys Command Center',
-                    style: Theme.of(context).textTheme.headlineSmall?.copyWith(
-                          fontSize: 18,
-                        ),
-                  ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${vehicle.make} ${vehicle.model} · EDC16C34 + ADDGO3',
-                    style: Theme.of(context).textTheme.bodySmall,
-                  ),
-                ],
-              ),
-            ],
-          ),
-          Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Container(
-                padding:
-                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
-                decoration: BoxDecoration(
-                  color: dpf.regenActive
-                      ? colors.statusCautionBg
-                      : colors.statusOkBg,
-                  borderRadius: BorderRadius.circular(999),
-                  border: Border.all(
-                    color: dpf.regenActive
-                        ? colors.statusCaution
-                        : colors.statusOk,
-                  ),
-                ),
-                child: Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      dpf.regenActive
-                          ? Icons.whatshot_rounded
-                          : Icons.check_circle_outline_rounded,
-                      size: 16,
-                      color: dpf.regenActive
-                          ? colors.statusCaution
-                          : colors.statusOk,
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      dpf.regenActive ? 'ACTIVE REGEN IN PROGRESS' : 'REGEN IDLE',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        letterSpacing: 0.4,
-                        color: dpf.regenActive
-                            ? colors.statusCaution
-                            : colors.statusOk,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              if (dpf.regenActive) ...[
-                const SizedBox(width: 8),
-                FilledButton.icon(
-                  style: FilledButton.styleFrom(
-                    backgroundColor: colors.statusFault,
-                    foregroundColor: Colors.white,
-                  ),
-                  onPressed: onAbortRegen,
-                  icon: const Icon(Icons.stop_circle_outlined, size: 18),
-                  label: const Text('Abort'),
-                ),
-              ],
-            ],
-          ),
-        ],
-      ),
-    );
-  }
 }
 
-class _RadialGaugeCard extends StatelessWidget {
-  final String title;
-  final String subtitle;
-  final String valueText;
-  final double fraction;
-  final Color color;
-  final String rangeLabel;
+class _MetricCell extends StatelessWidget {
+  final _MetricData data;
 
-  const _RadialGaugeCard({
-    required this.title,
-    required this.subtitle,
-    required this.valueText,
-    required this.fraction,
-    required this.color,
-    required this.rangeLabel,
-  });
+  const _MetricCell({required this.data});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    return Container(
+    final c = context.workshopColors;
+    return Padding(
       padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Column(
-        children: [
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    title,
-                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                          fontSize: 14,
-                        ),
-                  ),
-                  Text(
-                    subtitle,
-                    style: TextStyle(
-                      fontSize: 11.5,
-                      color: colors.textSecondary,
-                    ),
-                  ),
-                ],
-              ),
-              Text(
-                rangeLabel,
-                style: monoStyle(fontSize: 10.5, color: colors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          SizedBox(
-            height: 108,
-            width: 156,
-            child: CustomPaint(
-              painter: _ArcGaugePainter(
-                fraction: fraction,
-                activeColor: color,
-                trackColor: colors.surfaceInset,
-              ),
-              child: Align(
-                alignment: const Alignment(0, 0.45),
-                child: Text(
-                  valueText,
-                  style: monoStyle(
-                    fontSize: 20,
-                    fontWeight: FontWeight.w700,
-                    color: colors.textPrimary,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ArcGaugePainter extends CustomPainter {
-  final double fraction;
-  final Color activeColor;
-  final Color trackColor;
-
-  _ArcGaugePainter({
-    required this.fraction,
-    required this.activeColor,
-    required this.trackColor,
-  });
-
-  @override
-  void paint(Canvas canvas, Size size) {
-    final center = Offset(size.width / 2, size.height * 0.78);
-    final radius = math.min(size.width * 0.44, size.height * 0.68);
-    const startAngle = math.pi * 0.85;
-    const sweepTotal = math.pi * 1.30;
-
-    final trackPaint = Paint()
-      ..color = trackColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12
-      ..strokeCap = StrokeCap.round;
-
-    final activePaint = Paint()
-      ..color = activeColor
-      ..style = PaintingStyle.stroke
-      ..strokeWidth = 12
-      ..strokeCap = StrokeCap.round;
-
-    final rect = Rect.fromCircle(center: center, radius: radius);
-    canvas.drawArc(rect, startAngle, sweepTotal, false, trackPaint);
-    canvas.drawArc(
-      rect,
-      startAngle,
-      sweepTotal * fraction.clamp(0.0, 1.0),
-      false,
-      activePaint,
-    );
-  }
-
-  @override
-  bool shouldRepaint(covariant _ArcGaugePainter oldDelegate) {
-    return oldDelegate.fraction != fraction ||
-        oldDelegate.activeColor != activeColor ||
-        oldDelegate.trackColor != trackColor;
-  }
-}
-
-class _EolysTankCard extends StatelessWidget {
-  final double remainingMl;
-  final double capacityMl;
-  final double fraction;
-
-  const _EolysTankCard({
-    required this.remainingMl,
-    required this.capacityMl,
-    required this.fraction,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    final pct = (fraction * 100).round();
-    final levelColor = fraction <= 0.15
-        ? colors.statusFault
-        : (fraction <= 0.30 ? colors.statusWarn : colors.statusBus);
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.borderSubtle),
-      ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.opacity_rounded, size: 18, color: levelColor),
-              const SizedBox(width: 8),
               Text(
-                'Eolys Additive Tank / Pouch',
-                style: Theme.of(context).textTheme.titleMedium,
+                data.label,
+                style: TextStyle(
+                  fontSize: 12,
+                  color: c.textSecondary,
+                ),
               ),
               const Spacer(),
-              Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                decoration: BoxDecoration(
-                  color: levelColor.withValues(alpha: 0.16),
-                  borderRadius: BorderRadius.circular(6),
-                  border: Border.all(color: levelColor.withValues(alpha: 0.55)),
-                ),
-                child: Text(
-                  '$pct%',
-                  style: monoStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    color: levelColor,
-                  ),
-                ),
+              Text(
+                data.detail,
+                style: monoStyle(fontSize: 11, color: c.textSecondary),
               ),
             ],
           ),
-          const SizedBox(height: 12),
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                '${remainingMl.toStringAsFixed(0)} mL',
-                style: monoStyle(
-                  fontSize: 24,
-                  fontWeight: FontWeight.w700,
-                  color: colors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 8),
-              Text(
-                '/ ${capacityMl.toStringAsFixed(0)} mL capacity',
-                style: monoStyle(fontSize: 12, color: colors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
-          ClipRRect(
-            borderRadius: BorderRadius.circular(6),
-            child: LinearProgressIndicator(
-              value: fraction,
-              minHeight: 14,
-              backgroundColor: colors.surfaceInset,
-              valueColor: AlwaysStoppedAnimation<Color>(levelColor),
+          const SizedBox(height: 6),
+          Text(
+            data.value,
+            style: monoStyle(
+              fontSize: 20,
+              fontWeight: FontWeight.w600,
+              color: c.textPrimary,
             ),
           ),
           const SizedBox(height: 10),
-          Text(
-            fraction <= 0.15
-                ? 'LOW LEVEL: Refill Eolys cerine pouch soon to prevent FAP clogging.'
-                : 'ADDGO3 dosing pump healthy · Estimated ~${(remainingMl * 75).round()} km remaining.',
-            style: TextStyle(
-              fontSize: 12,
-              color: fraction <= 0.15 ? colors.statusFault : colors.textSecondary,
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _RegenTelemetryCard extends StatelessWidget {
-  final DpfStatus dpf;
-
-  const _RegenTelemetryCard({required this.dpf});
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    final cycleProgress = dpf.avgRegenDistanceKm > 0
-        ? (dpf.kmSinceLastRegen / dpf.avgRegenDistanceKm).clamp(0.0, 1.0)
-        : 0.0;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.timeline_rounded,
-                  size: 18, color: colors.accentCobalt),
-              const SizedBox(width: 8),
-              Text(
-                'Regeneration Telemetry',
-                style: Theme.of(context).textTheme.titleMedium,
-              ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          Row(
-            children: [
-              Expanded(
-                child: _MetricTile(
-                  label: 'AVG REGEN DISTANCE',
-                  value: '${dpf.avgRegenDistanceKm} km',
-                  subtext: 'Last 5 completed cycles',
-                  color: dpf.avgRegenDistanceKm < 250
-                      ? colors.statusWarn
-                      : colors.statusOk,
-                ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: _MetricTile(
-                  label: 'SINCE LAST REGEN',
-                  value: '${dpf.kmSinceLastRegen} km',
-                  subtext: '${(cycleProgress * 100).round()}% of typical cycle',
-                  color: colors.accentCobalt,
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 12),
           ClipRRect(
-            borderRadius: BorderRadius.circular(4),
+            borderRadius: BorderRadius.circular(2),
             child: LinearProgressIndicator(
-              value: cycleProgress,
-              minHeight: 8,
-              backgroundColor: colors.surfaceInset,
-              valueColor: AlwaysStoppedAnimation<Color>(
-                dpf.regenActive ? colors.statusCaution : colors.accentCobalt,
-              ),
+              value: data.fraction,
+              minHeight: 3,
+              backgroundColor: c.surfaceInset,
+              valueColor: AlwaysStoppedAnimation<Color>(data.barColor),
             ),
           ),
         ],
@@ -840,190 +548,71 @@ class _RegenTelemetryCard extends StatelessWidget {
   }
 }
 
-class _MetricTile extends StatelessWidget {
-  final String label;
-  final String value;
-  final String subtext;
-  final Color color;
-
-  const _MetricTile({
-    required this.label,
-    required this.value,
-    required this.subtext,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    return Container(
-      padding: const EdgeInsets.all(10),
-      decoration: BoxDecoration(
-        color: colors.surfaceInset,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Text(
-            label,
-            style: TextStyle(
-              fontSize: 10,
-              fontWeight: FontWeight.w700,
-              letterSpacing: 0.4,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 4),
-          Text(
-            value,
-            style: monoStyle(
-              fontSize: 20,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
-          ),
-          const SizedBox(height: 2),
-          Text(
-            subtext,
-            style: TextStyle(fontSize: 11, color: colors.textSecondary),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _PreconditionBadge {
-  final String label;
-  final bool met;
-
-  const _PreconditionBadge({required this.label, required this.met});
-}
-
-class _QuickActionCard extends StatelessWidget {
-  final IconData icon;
-  final Color accentColor;
+class _ServiceActionRow extends StatelessWidget {
   final String title;
-  final String description;
-  final List<_PreconditionBadge> badges;
-  final String actionLabel;
-  final bool enabled;
+  final String subtitle;
+  final String buttonLabel;
   final bool isDestructive;
   final VoidCallback onPressed;
 
-  const _QuickActionCard({
-    required this.icon,
-    required this.accentColor,
+  const _ServiceActionRow({
     required this.title,
-    required this.description,
-    required this.badges,
-    required this.actionLabel,
-    required this.enabled,
+    required this.subtitle,
+    required this.buttonLabel,
     this.isDestructive = false,
     required this.onPressed,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
+    final c = context.workshopColors;
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+      child: Row(
         children: [
-          Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(8),
-                decoration: BoxDecoration(
-                  color: accentColor.withValues(alpha: 0.15),
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Icon(icon, size: 20, color: accentColor),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: Text(
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
                   title,
-                  style: Theme.of(context).textTheme.titleMedium?.copyWith(
-                        fontSize: 14,
-                      ),
-                ),
-              ),
-            ],
-          ),
-          const SizedBox(height: 10),
-          Text(
-            description,
-            style: TextStyle(
-              fontSize: 12.5,
-              height: 1.4,
-              color: colors.textSecondary,
-            ),
-          ),
-          const SizedBox(height: 12),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              for (final b in badges)
-                Container(
-                  padding:
-                      const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                  decoration: BoxDecoration(
-                    color: b.met ? colors.statusOkBg : colors.statusFaultBg,
-                    borderRadius: BorderRadius.circular(6),
-                    border: Border.all(
-                      color: (b.met ? colors.statusOk : colors.statusFault)
-                          .withValues(alpha: 0.6),
-                    ),
-                  ),
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      Icon(
-                        b.met
-                            ? Icons.check_circle_rounded
-                            : Icons.error_outline_rounded,
-                        size: 13,
-                        color: b.met ? colors.statusOk : colors.statusFault,
-                      ),
-                      const SizedBox(width: 4),
-                      Text(
-                        b.label,
-                        style: monoStyle(
-                          fontSize: 10.5,
-                          fontWeight: FontWeight.w600,
-                          color: b.met ? colors.statusOk : colors.statusFault,
-                        ),
-                      ),
-                    ],
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w500,
+                    color: c.textPrimary,
                   ),
                 ),
-            ],
-          ),
-          const SizedBox(height: 14),
-          SizedBox(
-            width: double.infinity,
-            child: FilledButton(
-              style: FilledButton.styleFrom(
-                backgroundColor:
-                    isDestructive ? colors.statusFault : accentColor,
-                foregroundColor: Colors.white,
-              ),
-              onPressed: enabled ? onPressed : null,
-              child: Text(actionLabel),
+                const SizedBox(height: 2),
+                Text(
+                  subtitle,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: c.textSecondary,
+                  ),
+                ),
+              ],
             ),
+          ),
+          const SizedBox(width: 16),
+          OutlinedButton(
+            style: OutlinedButton.styleFrom(
+              minimumSize: const Size(64, 34),
+              padding: const EdgeInsets.symmetric(horizontal: 14),
+              side: BorderSide(color: c.borderSubtle),
+              foregroundColor: isDestructive ? c.statusFault : c.textPrimary,
+            ),
+            onPressed: onPressed,
+            child: Text(buttonLabel),
           ),
         ],
       ),
     );
   }
+}
+
+class _Precondition {
+  final String label;
+  final bool met;
+
+  const _Precondition({required this.label, required this.met});
 }

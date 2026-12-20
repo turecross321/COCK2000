@@ -11,16 +11,262 @@ final _telecodingWritingProvider = StateProvider<bool>((ref) => false);
 class TelecodingTab extends ConsumerWidget {
   const TelecodingTab({super.key});
 
-  bool _isBinaryToggle(List<String> allowed) {
-    if (allowed.length != 2) return false;
-    final pair = allowed.map((e) => e.toLowerCase()).toSet();
-    return pair.containsAll({'enabled', 'disabled'}) ||
-        pair.containsAll({'present', 'absent'});
+  Future<void> _showBackupsModal(
+    BuildContext context,
+    WidgetRef ref,
+    List<TelecodingSnapshot> snapshots,
+    bool voltageBlocked,
+  ) async {
+    final wc = context.workshopColors;
+    final timeFmt = DateFormat('yyyy-MM-dd HH:mm');
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: wc.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: wc.borderSubtle),
+          ),
+          title: const Text('Telecoding Backups'),
+          content: SizedBox(
+            width: 480,
+            child: snapshots.isEmpty
+                ? Text(
+                    'No backup snapshots recorded yet.',
+                    style: TextStyle(fontSize: 13, color: wc.textSecondary),
+                  )
+                : SingleChildScrollView(
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        for (int i = 0; i < snapshots.length; i++) ...[
+                          if (i > 0) Divider(height: 1, color: wc.borderSubtle),
+                          Padding(
+                            padding: const EdgeInsets.symmetric(vertical: 12),
+                            child: Row(
+                              children: [
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        snapshots[i].note,
+                                        style: const TextStyle(
+                                          fontSize: 13.5,
+                                          fontWeight: FontWeight.w500,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 2),
+                                      Text(
+                                        '${snapshots[i].ecuId} · ${timeFmt.format(snapshots[i].createdAt)} · ${snapshots[i].values.length} params',
+                                        style: monoStyle(
+                                          fontSize: 11.5,
+                                          color: wc.textSecondary,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                OutlinedButton(
+                                  onPressed: voltageBlocked
+                                      ? null
+                                      : () async {
+                                          Navigator.of(ctx).pop();
+                                          final ok = await ref
+                                              .read(telecodingParamsProvider
+                                                  .notifier)
+                                              .rollbackToSnapshot(snapshots[i]);
+                                          if (ok && context.mounted) {
+                                            ScaffoldMessenger.of(context)
+                                                .showSnackBar(
+                                              SnackBar(
+                                                content: Text(
+                                                  'Rolled back ${snapshots[i].ecuId} to "${snapshots[i].note}".',
+                                                ),
+                                              ),
+                                            );
+                                          }
+                                        },
+                                  style: OutlinedButton.styleFrom(
+                                    minimumSize: const Size(0, 34),
+                                    padding: const EdgeInsets.symmetric(
+                                      horizontal: 12,
+                                      vertical: 6,
+                                    ),
+                                    side: BorderSide(color: wc.borderSubtle),
+                                  ),
+                                  child: const Text(
+                                    'Rollback',
+                                    style: TextStyle(fontSize: 12.5),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(),
+              child: const Text('Close'),
+            ),
+          ],
+        );
+      },
+    );
   }
 
-  bool _binaryToBool(String val) {
-    final lower = val.toLowerCase();
-    return lower == 'enabled' || lower == 'present';
+  Future<void> _showReviewAndWriteModal(
+    BuildContext context,
+    WidgetRef ref,
+    List<TelecodingParam> dirtyParams,
+  ) async {
+    final wc = context.workshopColors;
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (ctx) {
+        return AlertDialog(
+          backgroundColor: wc.surfaceCard,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(12),
+            side: BorderSide(color: wc.borderSubtle),
+          ),
+          title: Text(
+            'Review ${dirtyParams.length} ${dirtyParams.length == 1 ? 'change' : 'changes'}',
+          ),
+          content: SizedBox(
+            width: 500,
+            child: SingleChildScrollView(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    'An automatic backup snapshot will be saved before writing to the ECU.',
+                    style: TextStyle(fontSize: 13, color: wc.textSecondary),
+                  ),
+                  const SizedBox(height: 16),
+                  // Diff table header
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 3,
+                          child: Text(
+                            'PARAMETER',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'BEFORE',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                        Expanded(
+                          flex: 2,
+                          child: Text(
+                            'AFTER',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: wc.borderSubtle),
+                  for (final p in dirtyParams) ...[
+                    Padding(
+                      padding: const EdgeInsets.symmetric(vertical: 10),
+                      child: Row(
+                        children: [
+                          Expanded(
+                            flex: 3,
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  p.label,
+                                  style: const TextStyle(
+                                    fontSize: 13,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                Text(
+                                  'Zone ${p.rawZoneHex}',
+                                  style: monoStyle(
+                                    fontSize: 11,
+                                    color: wc.textSecondary,
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              p.currentValue,
+                              style: monoStyle(
+                                fontSize: 12,
+                                color: wc.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 2,
+                            child: Text(
+                              p.stagedValue ?? p.currentValue,
+                              style: monoStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: wc.statusWarn,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                    Divider(height: 1, color: wc.borderSubtle),
+                  ],
+                ],
+              ),
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              child: const Text('Backup & Write'),
+            ),
+          ],
+        );
+      },
+    );
+
+    if (confirmed == true) {
+      ref.read(_telecodingWritingProvider.notifier).state = true;
+      final ok =
+          await ref.read(telecodingParamsProvider.notifier).writeStagedChanges();
+      ref.read(_telecodingWritingProvider.notifier).state = false;
+      if (ok && context.mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(
+            content: Text('Backup archived and telecoding written to ECU.'),
+          ),
+        );
+      }
+    }
   }
 
   @override
@@ -30,7 +276,6 @@ class TelecodingTab extends ConsumerWidget {
     final snapshots = ref.watch(telecodingSnapshotsProvider);
     final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
     final isWriting = ref.watch(_telecodingWritingProvider);
-    final ecu = ref.watch(selectedEcuProvider);
 
     final dirtyParams = params.where((p) => p.isDirty).toList();
     final voltageBlocked = voltage < 11.8;
@@ -42,499 +287,206 @@ class TelecodingTab extends ConsumerWidget {
       grouped.putIfAbsent(p.group, () => []).add(p);
     }
 
-    final timeFmt = DateFormat('yyyy-MM-dd HH:mm:ss');
+    final voltageDotColor = voltageBlocked
+        ? wc.statusFault
+        : (voltageCaution ? wc.statusWarn : wc.statusOk);
+    final voltageLabel = voltageBlocked
+        ? '${voltage.toStringAsFixed(1)} V · Write blocked (<11.8 V)'
+        : '${voltage.toStringAsFixed(1)} V · ${voltageCaution ? 'Connect charger' : 'Ready · Auto-backup enabled'}';
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Mandatory Auto-Backup & Voltage Gate Header
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: wc.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: wc.borderSubtle),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: wc.statusOkBg,
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(
-                        color: wc.statusOk.withValues(alpha: 0.45),
-                      ),
-                    ),
-                    child: Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.backup_outlined,
-                            size: 15, color: wc.statusOk),
-                        const SizedBox(width: 6),
-                        Text(
-                          'Auto-Backup Snapshot Before Write: MANDATORY',
-                          style: monoStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: wc.statusOk,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ],
+        // Quiet top status line + Backups modal button
+        Row(
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: voltageDotColor,
+                shape: BoxShape.circle,
               ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 9,
-                      vertical: 5,
-                    ),
-                    decoration: BoxDecoration(
-                      color: voltageBlocked
-                          ? wc.statusFaultBg
-                          : (voltageCaution ? wc.statusWarnBg : wc.statusOkBg),
-                      borderRadius: BorderRadius.circular(7),
-                      border: Border.all(
-                        color: (voltageBlocked
-                                ? wc.statusFault
-                                : (voltageCaution ? wc.statusWarn : wc.statusOk))
-                            .withValues(alpha: 0.5),
-                      ),
-                    ),
-                    child: Text(
-                      voltageBlocked
-                          ? 'LOW BATTERY ${voltage.toStringAsFixed(2)}V (<11.8V WRITE BLOCKED)'
-                          : 'WRITE GATE: ${voltage.toStringAsFixed(2)}V ${voltageCaution ? '(CONNECT CHARGER)' : 'OK'}',
-                      style: monoStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.w700,
-                        color: voltageBlocked
-                            ? wc.statusFault
-                            : (voltageCaution ? wc.statusWarn : wc.statusOk),
-                      ),
-                    ),
-                  ),
-                ],
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                voltageLabel,
+                style: monoStyle(
+                  fontSize: 12.5,
+                  color: voltageBlocked ? wc.statusFault : wc.textSecondary,
+                ),
+                overflow: TextOverflow.ellipsis,
               ),
-            ],
-          ),
+            ),
+            OutlinedButton(
+              onPressed: () =>
+                  _showBackupsModal(context, ref, snapshots, voltageBlocked),
+              style: OutlinedButton.styleFrom(
+                minimumSize: const Size(0, 34),
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+                side: BorderSide(color: wc.borderSubtle),
+              ),
+              child: Text(
+                'Backups (${snapshots.length})',
+                style: const TextStyle(fontSize: 12.5),
+              ),
+            ),
+          ],
         ),
         const SizedBox(height: 12),
 
-        // Main Scrollable Editor + Staged Diff + Backup History
+        // Clean 2-column settings table
         Expanded(
-          child: ListView(
-            children: [
-              // Before vs After Staged Diff Review Table
-              if (dirtyParams.isNotEmpty) ...[
-                Container(
-                  padding: const EdgeInsets.all(14),
-                  decoration: BoxDecoration(
-                    color: wc.statusCautionBg,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(
-                      color: wc.statusCaution.withValues(alpha: 0.65),
-                    ),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(Icons.difference_outlined,
-                              size: 18, color: wc.statusCaution),
-                          const SizedBox(width: 8),
-                          Text(
-                            'STAGED DIFF REVIEW (${dirtyParams.length} PARAMETER${dirtyParams.length == 1 ? '' : 'S'} MODIFIED)',
-                            style: monoStyle(
-                              fontSize: 11.5,
-                              fontWeight: FontWeight.w700,
-                              color: wc.statusCaution,
-                            ),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 10),
-                      Container(
-                        decoration: BoxDecoration(
-                          color: wc.surfaceCard,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: wc.borderSubtle),
-                        ),
-                        child: Column(
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 12,
-                                vertical: 8,
-                              ),
-                              child: Row(
-                                children: [
-                                  Expanded(
-                                    flex: 3,
-                                    child: Text(
-                                      'PARAMETER',
-                                      style: monoStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: wc.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'BEFORE',
-                                      style: monoStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: wc.textSecondary,
-                                      ),
-                                    ),
-                                  ),
-                                  Expanded(
-                                    flex: 2,
-                                    child: Text(
-                                      'AFTER (STAGED)',
-                                      style: monoStyle(
-                                        fontSize: 10.5,
-                                        fontWeight: FontWeight.w700,
-                                        color: wc.statusCaution,
-                                      ),
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            const Divider(height: 1),
-                            for (final p in dirtyParams)
-                              Padding(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 12,
-                                  vertical: 8,
-                                ),
-                                child: Row(
-                                  children: [
-                                    Expanded(
-                                      flex: 3,
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            p.label,
-                                            style: const TextStyle(
-                                              fontSize: 12.5,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                          Text(
-                                            'Zone ${p.rawZoneHex}',
-                                            style: monoStyle(
-                                              fontSize: 10.5,
-                                              color: wc.textSecondary,
-                                            ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 2,
-                                      child: Text(
-                                        p.currentValue,
-                                        style: monoStyle(
-                                          fontSize: 12,
-                                          color: wc.textSecondary,
-                                        ),
-                                      ),
-                                    ),
-                                    Expanded(
-                                      flex: 2,
-                                      child: Text(
-                                        p.stagedValue ?? p.currentValue,
-                                        style: monoStyle(
-                                          fontSize: 12,
-                                          fontWeight: FontWeight.w700,
-                                          color: wc.statusCaution,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                          ],
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-                const SizedBox(height: 12),
-              ],
-
-              // Grouped Telecoding Parameter Cards
-              for (final entry in grouped.entries) ...[
-                Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: wc.surfaceCard,
-                    borderRadius: BorderRadius.circular(10),
-                    border: Border.all(color: wc.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 14,
-                          vertical: 10,
-                        ),
-                        child: Text(
-                          entry.key.toUpperCase(),
-                          style: monoStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: wc.accentCobalt,
-                          ),
-                        ),
-                      ),
-                      const Divider(height: 1),
-                      for (int i = 0; i < entry.value.length; i++) ...[
-                        if (i > 0) const Divider(height: 1),
-                        _TelecodingRow(
-                          param: entry.value[i],
-                          isBinary: _isBinaryToggle(entry.value[i].allowedValues),
-                          binaryValue: _binaryToBool(
-                            entry.value[i].stagedValue ??
-                                entry.value[i].currentValue,
-                          ),
-                          onChanged: (val) => ref
-                              .read(telecodingParamsProvider.notifier)
-                              .stageValue(entry.value[i].key, val),
-                        ),
-                      ],
-                    ],
-                  ),
-                ),
-              ],
-
-              // Timestamped Backup History & One-Click Rollback
-              Container(
-                padding: const EdgeInsets.all(14),
-                decoration: BoxDecoration(
-                  color: wc.surfaceCard,
-                  borderRadius: BorderRadius.circular(10),
-                  border: Border.all(color: wc.borderSubtle),
-                ),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Icon(Icons.history_rounded,
-                            size: 18, color: wc.textSecondary),
-                        const SizedBox(width: 8),
-                        Text(
-                          'TELECODING BACKUP HISTORY (${snapshots.length})',
-                          style: monoStyle(
-                            fontSize: 11.5,
-                            fontWeight: FontWeight.w700,
-                            color: wc.textSecondary,
-                          ),
-                        ),
-                      ],
-                    ),
-                    const SizedBox(height: 10),
-                    for (final snap in snapshots)
-                      Container(
-                        margin: const EdgeInsets.only(bottom: 8),
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 10,
-                        ),
-                        decoration: BoxDecoration(
-                          color: wc.surfaceInset,
-                          borderRadius: BorderRadius.circular(8),
-                          border: Border.all(color: wc.borderSubtle),
-                        ),
-                        child: Row(
-                          children: [
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    snap.note,
-                                    style: const TextStyle(
-                                      fontSize: 13,
-                                      fontWeight: FontWeight.w600,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${snap.ecuId} · ${timeFmt.format(snap.createdAt)} · ${snap.values.length} params',
-                                    style: monoStyle(
-                                      fontSize: 11,
-                                      color: wc.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            OutlinedButton.icon(
-                              onPressed: voltageBlocked || isWriting
-                                  ? null
-                                  : () async {
-                                      final ok = await ref
-                                          .read(
-                                              telecodingParamsProvider.notifier)
-                                          .rollbackToSnapshot(snap);
-                                      if (ok && context.mounted) {
-                                        ScaffoldMessenger.of(context)
-                                            .showSnackBar(
-                                          SnackBar(
-                                            content: Text(
-                                              'Rolled back ${snap.ecuId} to "${snap.note}".',
-                                            ),
-                                          ),
-                                        );
-                                      }
-                                    },
-                              icon: const Icon(Icons.restore_rounded, size: 16),
-                              label: const Text('Rollback'),
-                            ),
-                          ],
-                        ),
-                      ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-
-        // Bottom Staging Action Bar
-        const SizedBox(height: 10),
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
-          decoration: BoxDecoration(
-            color: wc.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(
-              color: dirtyParams.isNotEmpty
-                  ? wc.statusCaution.withValues(alpha: 0.65)
-                  : wc.borderSubtle,
+          child: Container(
+            decoration: BoxDecoration(
+              color: wc.surfaceCard,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: wc.borderSubtle),
             ),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Text(
-                dirtyParams.isEmpty
-                    ? '${ecu?.id ?? 'BSI2004'} · No staged changes'
-                    : '${dirtyParams.length} change(s) staged · Pre-write snapshot will be saved automatically',
-                style: monoStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w600,
-                  color: dirtyParams.isNotEmpty
-                      ? wc.statusCaution
-                      : wc.textSecondary,
-                ),
-              ),
-              Row(
-                mainAxisSize: MainAxisSize.min,
+            child: ClipRRect(
+              borderRadius: BorderRadius.circular(10),
+              child: ListView(
                 children: [
-                  OutlinedButton(
-                    onPressed: dirtyParams.isNotEmpty && !isWriting
-                        ? () => ref
+                  // Table column header
+                  Padding(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 16,
+                      vertical: 10,
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          child: Text(
+                            'PARAMETER',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                        SizedBox(
+                          width: 240,
+                          child: Text(
+                            'VALUE',
+                            style: Theme.of(context).textTheme.labelSmall,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  Divider(height: 1, color: wc.borderSubtle),
+                  for (final entry in grouped.entries) ...[
+                    Container(
+                      color: wc.surfaceInset,
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 8,
+                      ),
+                      child: Text(
+                        entry.key,
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          fontWeight: FontWeight.w600,
+                          color: wc.textSecondary,
+                          letterSpacing: 0.3,
+                        ),
+                      ),
+                    ),
+                    Divider(height: 1, color: wc.borderSubtle),
+                    for (int i = 0; i < entry.value.length; i++) ...[
+                      if (i > 0) Divider(height: 1, color: wc.borderSubtle),
+                      _TelecodingSettingRow(
+                        param: entry.value[i],
+                        onChanged: (val) => ref
                             .read(telecodingParamsProvider.notifier)
-                            .discardChanges()
-                        : null,
-                    child: const Text('Discard'),
-                  ),
-                  const SizedBox(width: 10),
-                  FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: voltageBlocked
-                          ? wc.statusMuted
-                          : wc.statusCaution,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed:
-                        dirtyParams.isNotEmpty && !voltageBlocked && !isWriting
-                            ? () async {
-                                ref
-                                    .read(_telecodingWritingProvider.notifier)
-                                    .state = true;
-                                final ok = await ref
-                                    .read(telecodingParamsProvider.notifier)
-                                    .writeStagedChanges();
-                                ref
-                                    .read(_telecodingWritingProvider.notifier)
-                                    .state = false;
-                                if (ok && context.mounted) {
-                                  ScaffoldMessenger.of(context).showSnackBar(
-                                    const SnackBar(
-                                      content: Text(
-                                        'Auto-backup archived & telecoding written + verified (0x7B C0).',
-                                      ),
-                                    ),
-                                  );
-                                }
-                              }
-                            : null,
-                    icon: isWriting
-                        ? const SizedBox(
-                            width: 16,
-                            height: 16,
-                            child: CircularProgressIndicator(
-                              strokeWidth: 2,
-                              color: Colors.white,
-                            ),
-                          )
-                        : const Icon(Icons.save_outlined, size: 18),
-                    label: Text(
-                      voltageBlocked
-                          ? 'Write Blocked (<11.8V)'
-                          : 'Backup & Write to ECU',
-                    ),
-                  ),
+                            .stageValue(entry.value[i].key, val),
+                      ),
+                    ],
+                    Divider(height: 1, color: wc.borderSubtle),
+                  ],
                 ],
               ),
-            ],
+            ),
           ),
         ),
+
+        // Sticky bottom action bar ONLY when changes are staged
+        if (dirtyParams.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Container(
+            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+            decoration: BoxDecoration(
+              color: wc.surfaceCard,
+              borderRadius: BorderRadius.circular(10),
+              border: Border.all(color: wc.borderSubtle),
+            ),
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: wc.statusWarn,
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    '${dirtyParams.length} ${dirtyParams.length == 1 ? 'change' : 'changes'} staged',
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: wc.textPrimary,
+                    ),
+                  ),
+                ),
+                TextButton(
+                  onPressed: isWriting
+                      ? null
+                      : () => ref
+                          .read(telecodingParamsProvider.notifier)
+                          .discardChanges(),
+                  style: TextButton.styleFrom(
+                    foregroundColor: wc.textSecondary,
+                  ),
+                  child: const Text('Discard'),
+                ),
+                const SizedBox(width: 8),
+                FilledButton(
+                  onPressed: voltageBlocked || isWriting
+                      ? null
+                      : () =>
+                          _showReviewAndWriteModal(context, ref, dirtyParams),
+                  child: isWriting
+                      ? const SizedBox(
+                          width: 15,
+                          height: 15,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: Colors.white,
+                          ),
+                        )
+                      : Text(
+                          voltageBlocked
+                              ? 'Blocked (<11.8 V)'
+                              : 'Review & Write',
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ],
       ],
     );
   }
 }
 
-class _TelecodingRow extends StatelessWidget {
+class _TelecodingSettingRow extends StatelessWidget {
   final TelecodingParam param;
-  final bool isBinary;
-  final bool binaryValue;
   final ValueChanged<String> onChanged;
 
-  const _TelecodingRow({
+  const _TelecodingSettingRow({
     required this.param,
-    required this.isBinary,
-    required this.binaryValue,
     required this.onChanged,
   });
 
@@ -543,112 +495,90 @@ class _TelecodingRow extends StatelessWidget {
     final wc = context.workshopColors;
     final effectiveValue = param.stagedValue ?? param.currentValue;
 
-    return Container(
-      decoration: BoxDecoration(
-        color: param.isDirty
-            ? wc.statusCaution.withValues(alpha: 0.08)
-            : Colors.transparent,
-        border: param.isDirty
-            ? Border(left: BorderSide(color: wc.statusCaution, width: 3.5))
-            : null,
-      ),
-      padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
       child: Row(
         children: [
           Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
+            child: Row(
               children: [
-                Row(
-                  children: [
-                    Flexible(
-                      child: Text(
+                if (param.isDirty) ...[
+                  Container(
+                    width: 7,
+                    height: 7,
+                    decoration: BoxDecoration(
+                      color: wc.statusWarn,
+                      shape: BoxShape.circle,
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                ],
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
                         param.label,
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontSize: 13.5,
                           fontWeight: FontWeight.w500,
+                          color: wc.textPrimary,
                         ),
+                        overflow: TextOverflow.ellipsis,
                       ),
-                    ),
-                    if (param.isDirty) ...[
-                      const SizedBox(width: 8),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 6,
-                          vertical: 2,
-                        ),
-                        decoration: BoxDecoration(
-                          color: wc.statusCautionBg,
-                          borderRadius: BorderRadius.circular(4),
-                        ),
-                        child: Text(
-                          'MODIFIED',
-                          style: monoStyle(
-                            fontSize: 9.5,
-                            fontWeight: FontWeight.w700,
-                            color: wc.statusCaution,
-                          ),
+                      const SizedBox(height: 2),
+                      Text(
+                        param.isDirty
+                            ? 'Zone ${param.rawZoneHex} · was ${param.currentValue}'
+                            : 'Zone ${param.rawZoneHex}',
+                        style: monoStyle(
+                          fontSize: 11.5,
+                          color: wc.textSecondary,
                         ),
                       ),
                     ],
-                  ],
-                ),
-                const SizedBox(height: 2),
-                Text(
-                  'Zone ${param.rawZoneHex} · Current: ${param.currentValue}',
-                  style: monoStyle(fontSize: 11, color: wc.textSecondary),
+                  ),
                 ),
               ],
             ),
           ),
-          const SizedBox(width: 12),
-          if (isBinary)
-            Switch(
-              value: binaryValue,
-              activeTrackColor: wc.statusCaution,
-              onChanged: (checked) {
-                final onVal = param.allowedValues.firstWhere(
-                  (v) =>
-                      v.toLowerCase() == 'enabled' ||
-                      v.toLowerCase() == 'present',
-                  orElse: () => param.allowedValues.last,
-                );
-                final offVal = param.allowedValues.firstWhere(
-                  (v) =>
-                      v.toLowerCase() == 'disabled' ||
-                      v.toLowerCase() == 'absent',
-                  orElse: () => param.allowedValues.first,
-                );
-                onChanged(checked ? onVal : offVal);
-              },
-            )
-          else
-            SizedBox(
-              width: 220,
-              child: DropdownButtonFormField<String>(
-                initialValue: effectiveValue,
-                isExpanded: true,
-                decoration: const InputDecoration(
-                  isDense: true,
-                  contentPadding:
-                      EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+          const SizedBox(width: 16),
+          SizedBox(
+            width: 240,
+            child: DropdownButtonFormField<String>(
+              initialValue: effectiveValue,
+              isExpanded: true,
+              decoration: InputDecoration(
+                isDense: true,
+                filled: true,
+                fillColor: wc.surfaceInset,
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 9),
+                border: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: wc.borderSubtle),
                 ),
-                items: [
-                  for (final opt in param.allowedValues)
-                    DropdownMenuItem<String>(
-                      value: opt,
-                      child: Text(
-                        opt,
-                        style: const TextStyle(fontSize: 12.5),
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
-                ],
-                onChanged: (v) {
-                  if (v != null) onChanged(v);
-                },
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(8),
+                  borderSide: BorderSide(color: wc.borderSubtle),
+                ),
               ),
+              items: [
+                for (final opt in param.allowedValues)
+                  DropdownMenuItem<String>(
+                    value: opt,
+                    child: Text(
+                      opt,
+                      style: const TextStyle(fontSize: 13),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+              ],
+              onChanged: (v) {
+                if (v != null) onChanged(v);
+              },
             ),
+          ),
         ],
       ),
     );

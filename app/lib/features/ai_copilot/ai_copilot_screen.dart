@@ -10,7 +10,7 @@ import '../../state/diagnostic_state.dart';
 import '../../theme/workshop_theme.dart';
 
 // ---------------------------------------------------------------------------
-// AI Co-Pilot & MCP Control Hub Models & Riverpod Providers
+// AI Co-Pilot & MCP Models & Riverpod Providers
 // ---------------------------------------------------------------------------
 
 enum AiSafetyMode {
@@ -28,7 +28,7 @@ extension AiSafetyModeInfo on AiSafetyMode {
 
   String get shortLabel => switch (this) {
         AiSafetyMode.readOnlyStrict => 'Read-Only',
-        AiSafetyMode.standardWithApproval => 'Standard + Gate',
+        AiSafetyMode.standardWithApproval => 'Standard',
         AiSafetyMode.workshopExpert => 'Expert',
       };
 
@@ -38,7 +38,7 @@ extension AiSafetyModeInfo on AiSafetyMode {
         AiSafetyMode.standardWithApproval =>
           'Tier 0 reads auto-approved · Tier 1 requires confirm + snapshot · Tier 2 requires physical approval.',
         AiSafetyMode.workshopExpert =>
-          'Tier 0 & Tier 1 auto-approved (with snapshots) · Tier 2 still requires physical human approval.',
+          'Tier 0 & Tier 1 auto-approved (with snapshots) · Tier 2 still requires physical approval.',
       };
 }
 
@@ -174,15 +174,15 @@ class PendingApprovalsNotifier extends StateNotifier<List<AiProposal>> {
             ecuId: 'BSI2004',
             title: 'Enable Daytime Running Lights (DRL)',
             summary:
-                'AI Co-Pilot staged a BSI2004 lighting configuration change. A pre-write Telecoding Time Machine snapshot will be saved automatically upon approval.',
+                'Staged BSI2004 lighting configuration change. A pre-write backup snapshot is saved automatically.',
             parameterLabel: 'Daytime Running Lights (DRL)',
             beforeValue: 'Disabled',
             afterValue: 'Dedicated DRL Bulbs',
-            rawHexDiff: 'Zone 2104: 21 04 02  ->  21 04 01',
+            rawHexDiff: 'Zone 2104: 21 04 02 -> 21 04 01',
             preconditions: const [
-              'Battery voltage >= 12.0 V (+BAT interlock active)',
-              'Ignition ON, Engine OFF — do not unplug VCI during write',
-              'Automatic pre-write BSI snapshot backup enabled',
+              'Battery voltage >= 12.0 V',
+              'Ignition ON, Engine OFF',
+              'Pre-write BSI snapshot enabled',
             ],
             createdAt: DateTime.now().subtract(const Duration(minutes: 2)),
           ),
@@ -277,7 +277,7 @@ class AiCopilotNotifier extends StateNotifier<List<AiChatMessage>> {
             id: 'welcome',
             isUser: false,
             text:
-                'Ready to assist with your Peugeot/Citroën diagnostics. Pick a quick diagnostic prompt below or ask a question — I will query live ECU state, DTC correlation, DPF/FAP telemetry, and bus logs using Tier 0 read-only tools.',
+                'Ask a question about this vehicle or choose a diagnostic check below. Read-only ECU, DTC, DPF, and bus telemetry tools run automatically.',
             timestamp: DateTime.now(),
           ),
         ]);
@@ -311,37 +311,43 @@ class AiCopilotNotifier extends StateNotifier<List<AiChatMessage>> {
     final List<AiToolCallCard> toolCalls;
     final String reply;
 
-    if (lower.contains('dpf') || lower.contains('fap') || lower.contains('eolys')) {
+    if (lower.contains('dpf') ||
+        lower.contains('fap') ||
+        lower.contains('eolys')) {
       final eolysPct = dpf.eolysCapacityMl > 0
           ? (dpf.eolysRemainingMl / dpf.eolysCapacityMl * 100).round()
           : 0;
       toolCalls = [
         AiToolCallCard(
           toolName: 'pp2000_read_live_pids',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: 'EDC16C34 DPF / FAP & Eolys telemetry snapshot',
+          tierLabel: 'Tier 0',
+          summary:
+              'Soot ${dpf.sootLoadPercent.toStringAsFixed(0)}% · ${dpf.diffPressureMbar.toStringAsFixed(1)} mbar · Eolys $eolysPct%',
           details: {
-            'Soot Load': '${dpf.sootLoadPercent.toStringAsFixed(0)}% (${dpf.sootMassGrams.toStringAsFixed(1)} g)',
+            'Soot Load':
+                '${dpf.sootLoadPercent.toStringAsFixed(0)}% (${dpf.sootMassGrams.toStringAsFixed(1)} g)',
             'Diff Pressure': '${dpf.diffPressureMbar.toStringAsFixed(1)} mbar',
             'Exhaust Temp': '${dpf.exhaustTempC.toStringAsFixed(0)} °C',
-            'Eolys Additive': '${dpf.eolysRemainingMl.toStringAsFixed(0)} / ${dpf.eolysCapacityMl.toStringAsFixed(0)} mL ($eolysPct%)',
-            'Since Last Regen': '${dpf.kmSinceLastRegen} km (avg ${dpf.avgRegenDistanceKm} km)',
+            'Eolys':
+                '${dpf.eolysRemainingMl.toStringAsFixed(0)} / ${dpf.eolysCapacityMl.toStringAsFixed(0)} mL ($eolysPct%)',
           },
         ),
       ];
 
       final healthVerdict = dpf.sootLoadPercent >= 80
-          ? 'Soot load is HIGH — a forced stationary regeneration is recommended once coolant >= 65 °C.'
+          ? 'Soot load is high — forced stationary regeneration is recommended once coolant >= 65 °C.'
           : dpf.sootLoadPercent >= 55
-              ? 'Soot load is MODERATE (${dpf.sootLoadPercent.toStringAsFixed(0)}%) — passive highway regeneration is due soon (within ~${(dpf.avgRegenDistanceKm - dpf.kmSinceLastRegen).clamp(20, 200)} km).'
-              : 'DPF/FAP filter is HEALTHY with low differential backpressure.';
+              ? 'Soot load is moderate (${dpf.sootLoadPercent.toStringAsFixed(0)}%) — passive highway regeneration is due soon.'
+              : 'DPF filter is healthy with low differential pressure.';
 
-      reply = '**DPF / FAP Health Verdict (${vehicle.model})**\n'
+      reply = 'DPF Health (${vehicle.model})\n'
           '• $healthVerdict\n'
-          '• **Differential Pressure**: ${dpf.diffPressureMbar.toStringAsFixed(1)} mbar at idle is within normal range (< 50 mbar idle / < 200 mbar load).\n'
-          '• **Eolys Cerine Tank**: ${dpf.eolysRemainingMl.toStringAsFixed(0)} mL remaining ($eolysPct%) — no refill needed yet.\n'
-          '• **Battery Voltage**: ${voltage.toStringAsFixed(2)} V (${voltage >= 12.0 ? "OK" : "LOW"}).';
-    } else if (lower.contains('dtc') || lower.contains('root cause') || lower.contains('fault')) {
+          '• Differential pressure: ${dpf.diffPressureMbar.toStringAsFixed(1)} mbar (normal < 50 mbar idle).\n'
+          '• Eolys tank: ${dpf.eolysRemainingMl.toStringAsFixed(0)} mL ($eolysPct%) remaining.\n'
+          '• Battery: ${voltage.toStringAsFixed(2)} V (${voltage >= 12.0 ? "OK" : "LOW"}).';
+    } else if (lower.contains('dtc') ||
+        lower.contains('root cause') ||
+        lower.contains('fault')) {
       final allDtcs = ecus.expand((e) => e.dtcs).toList();
       final rootCauses = allDtcs.where((d) => !d.isCascadedSymptom).toList();
       final cascaded = allDtcs.where((d) => d.isCascadedSymptom).toList();
@@ -349,8 +355,9 @@ class AiCopilotNotifier extends StateNotifier<List<AiChatMessage>> {
       toolCalls = [
         AiToolCallCard(
           toolName: 'pp2000_read_dtcs',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: '${allDtcs.length} total DTC(s) across ${ecus.where((e) => e.dtcs.isNotEmpty).length} ECU(s)',
+          tierLabel: 'Tier 0',
+          summary:
+              '${allDtcs.length} DTC(s) across ${ecus.where((e) => e.dtcs.isNotEmpty).length} ECU(s)',
           details: {
             for (final e in ecus.where((e) => e.dtcs.isNotEmpty))
               e.id: e.dtcs.map((d) => d.code).join(', '),
@@ -358,79 +365,65 @@ class AiCopilotNotifier extends StateNotifier<List<AiChatMessage>> {
         ),
         AiToolCallCard(
           toolName: 'pp2000_correlate_dtcs',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: '${rootCauses.length} primary fault(s), ${cascaded.length} cascaded CAN symptom(s)',
-          details: {
-            'Primary Root Causes': rootCauses.isEmpty
-                ? 'None'
-                : rootCauses.map((d) => '${d.ecuId}:${d.code}').join(', '),
-            'Cascaded Symptoms': cascaded.isEmpty
-                ? 'None'
-                : cascaded
-                    .map((d) => '${d.ecuId}:${d.code} <- ${d.suspectedRootCauseEcu ?? "Primary"}')
-                    .join(', '),
-          },
+          tierLabel: 'Tier 0',
+          summary:
+              '${rootCauses.length} primary · ${cascaded.length} cascaded',
+          details: const {},
         ),
       ];
 
-      final buf = StringBuffer()
-        ..writeln('**Root-Cause DTC Breakdown**');
+      final buf = StringBuffer()..writeln('Root-Cause Fault Breakdown');
       if (allDtcs.isEmpty) {
         buf.writeln('No active or stored DTCs detected across the vehicle.');
       } else {
         for (final d in rootCauses) {
           final tag = d.active ? 'ACTIVE' : (d.pending ? 'PENDING' : 'STORED');
-          buf.writeln('• **${d.code}** (${d.ecuId} · $tag): ${d.description}');
+          buf.writeln('• ${d.code} (${d.ecuId} · $tag): ${d.description}');
         }
         if (cascaded.isNotEmpty) {
-          buf.writeln('\n**Cascaded Network Symptoms (Do NOT replace these modules first):**');
-          for (final c in cascaded) {
+          buf.writeln('\nCascaded Network Symptoms (fix primary fault first):');
+          for (final item in cascaded) {
             buf.writeln(
-                '• **${c.code}** (${c.ecuId}): Triggered downstream by **${c.suspectedRootCauseEcu ?? "Engine ECU"}**. Fix the primary fault first and re-scan.');
+              '• ${item.code} (${item.ecuId}): Downstream of ${item.suspectedRootCauseEcu ?? "Engine ECU"}.',
+            );
           }
         }
       }
       reply = buf.toString().trim();
-    } else if (lower.contains('pre-purchase') || lower.contains('inspection') || lower.contains('buyer')) {
+    } else if (lower.contains('pre-purchase') ||
+        lower.contains('inspection') ||
+        lower.contains('buyer')) {
       final dam = vehicle.damCode != null ? damDecoder(vehicle.damCode!) : null;
-      final presentCount = ecus.where((e) => e.status == EcuScanStatus.present).length;
+      final presentCount =
+          ecus.where((e) => e.status == EcuScanStatus.present).length;
       final allDtcs = ecus.expand((e) => e.dtcs).toList();
       final activeMil = allDtcs.where((d) => d.milOn).toList();
 
       toolCalls = [
         AiToolCallCard(
           toolName: 'pp2000_read_vin',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: 'VIN ${vehicle.vin} · ${vehicle.mileageKm} km',
-          details: {
-            'VIN': vehicle.vin,
-            'Model': '${vehicle.make} ${vehicle.model}',
-            'DAM / Build': dam != null
-                ? 'OPR ${dam.oprNumber} (${dam.buildDate.toIso8601String().substring(0, 10)} · ${dam.factoryName})'
-                : (vehicle.damCode ?? 'Unknown'),
-          },
+          tierLabel: 'Tier 0',
+          summary: '${vehicle.vin} · ${vehicle.mileageKm} km',
+          details: const {},
         ),
         AiToolCallCard(
           toolName: 'pp2000_global_test',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: '$presentCount/${ecus.length} ECUs responding · ${allDtcs.length} DTC(s) · ${logs.length} bus frames',
-          details: {
-            'MIL-On Faults': activeMil.isEmpty ? 'None' : activeMil.map((d) => d.code).join(', '),
-            'DPF Soot Load': '${dpf.sootLoadPercent.toStringAsFixed(0)}% (${dpf.eolysRemainingMl.toStringAsFixed(0)} mL Eolys)',
-            'Battery (+BAT)': '${voltage.toStringAsFixed(2)} V',
-          },
+          tierLabel: 'Tier 0',
+          summary:
+              '$presentCount/${ecus.length} ECUs · ${allDtcs.length} DTC(s)',
+          details: const {},
         ),
       ];
 
-      reply = '**Pre-Purchase Inspection Summary**\n'
-          '• **Vehicle Identity**: ${vehicle.make} ${vehicle.model} (`${vehicle.vin}`), ${vehicle.mileageKm} km${dam != null ? ', built ${dam.buildDate.toIso8601String().substring(0, 10)} at ${dam.factoryName}' : ''}.\n'
-          '• **Powertrain Attention Item**: ${activeMil.isNotEmpty ? "Active MIL fault ${activeMil.map((d) => d.code).join(", ")} — budget for boost leak / turbo VGT solenoid inspection before purchase." : "No MIL-on powertrain faults."}\n'
-          '• **Emissions / DPF**: Soot at ${dpf.sootLoadPercent.toStringAsFixed(0)}%, Eolys at ${dpf.eolysRemainingMl.toStringAsFixed(0)} mL — filter is not blocked.\n'
-          '• **Electrical & Body**: Battery healthy at ${voltage.toStringAsFixed(2)} V. Minor body faults (e.g. bulb/oil level sensor) are low-cost fixes.\n'
-          '• **Overall Score**: **7.5 / 10 — Conditional Buy** (resolve P0299 underboost before finalizing price).';
+      reply = 'Pre-Purchase Inspection Summary\n'
+          '• Vehicle: ${vehicle.make} ${vehicle.model} (${vehicle.vin}), ${vehicle.mileageKm} km${dam != null ? ', built ${dam.buildDate.toIso8601String().substring(0, 10)} at ${dam.factoryName}' : ''}.\n'
+          '• Powertrain: ${activeMil.isNotEmpty ? "Active MIL fault ${activeMil.map((d) => d.code).join(", ")} — inspect boost hoses / turbo VGT solenoid." : "No MIL-on powertrain faults."}\n'
+          '• DPF: Soot at ${dpf.sootLoadPercent.toStringAsFixed(0)}%, Eolys at ${dpf.eolysRemainingMl.toStringAsFixed(0)} mL.\n'
+          '• Battery: ${voltage.toStringAsFixed(2)} V.\n'
+          '• Verdict: 7.5 / 10 — Conditional Buy (resolve P0299 underboost first).';
     } else {
-      // Default: "Diagnose my car" or general mechanic question
-      final presentCount = ecus.where((e) => e.status == EcuScanStatus.present).length;
+      final presentCount =
+          ecus.where((e) => e.status == EcuScanStatus.present).length;
       final allDtcs = ecus.expand((e) => e.dtcs).toList();
       final primary = allDtcs.where((d) => !d.isCascadedSymptom).toList();
       final cascaded = allDtcs.where((d) => d.isCascadedSymptom).toList();
@@ -438,34 +431,24 @@ class AiCopilotNotifier extends StateNotifier<List<AiChatMessage>> {
       toolCalls = [
         AiToolCallCard(
           toolName: 'pp2000_global_test',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: '$presentCount/${ecus.length} ECUs online · ${allDtcs.length} DTC(s) found',
-          details: {
-            'Vehicle': '${vehicle.make} ${vehicle.model}',
-            'VIN': vehicle.vin,
-            'Battery (+BAT)': '${voltage.toStringAsFixed(2)} V',
-          },
+          tierLabel: 'Tier 0',
+          summary:
+              '$presentCount/${ecus.length} ECUs · ${allDtcs.length} DTC(s) · ${logs.length} frames',
+          details: const {},
         ),
         AiToolCallCard(
           toolName: 'pp2000_correlate_dtcs',
-          tierLabel: 'Tier 0 ReadOnly',
-          summary: 'Isolated ${primary.length} primary fault(s) from ${cascaded.length} cascaded symptom(s)',
-          details: {
-            'Top Priority': primary.isNotEmpty
-                ? '${primary.first.code} (${primary.first.ecuId})'
-                : 'No faults',
-            'DPF Soot': '${dpf.sootLoadPercent.toStringAsFixed(0)}% · ${dpf.diffPressureMbar.toStringAsFixed(1)} mbar',
-            'Bus Log Frames': '${logs.length} captured',
-          },
+          tierLabel: 'Tier 0',
+          summary: '${primary.length} primary · ${cascaded.length} cascaded',
+          details: const {},
         ),
       ];
 
-      reply = '**Full Vehicle Diagnosis — ${vehicle.make} ${vehicle.model}**\n'
-          '1. **Top Priority (Powertrain)**: **P0299** in `EDC16C34` (Turbocharger underboost: 1,380 mbar measured vs 2,120 mbar target at 2,640 rpm). Inspect intercooler hoses, vacuum lines, and the turbo VGT electrovalve.\n'
-          '2. **Cascaded Symptom (Ignore for now)**: **U1208** in `ESP_MK60` is caused by invalid engine torque frames during the P0299 event — it will clear once the engine fault is fixed.\n'
-          '3. **Secondary / Maintenance**: `P1351` (glow plug relay/plugs — typical on DV6 HDi), `F40A` (oil level gauge), `F99C` (left front sidelamp bulb).\n'
-          '4. **DPF & Battery**: FAP soot at ${dpf.sootLoadPercent.toStringAsFixed(0)}% (healthy), battery at ${voltage.toStringAsFixed(2)} V.\n\n'
-          'Need a physical **Turbo VGT Solenoid actuator test**? I can stage a Tier 2 proposal for your approval.';
+      reply = 'Vehicle Diagnosis — ${vehicle.make} ${vehicle.model}\n'
+          '1. Top Priority: P0299 in EDC16C34 (Turbocharger underboost). Inspect intercooler hoses, vacuum lines, and turbo VGT electrovalve.\n'
+          '2. Cascaded Symptom: U1208 in ESP_MK60 is triggered downstream by P0299 and should clear once resolved.\n'
+          '3. Secondary: P1351 (glow plug relay/plugs), F40A (oil level gauge), F99C (left front sidelamp).\n'
+          '4. DPF & Battery: Soot ${dpf.sootLoadPercent.toStringAsFixed(0)}% (healthy), battery ${voltage.toStringAsFixed(2)} V.';
     }
 
     _ref.read(busLogsProvider.notifier).addFrame(
@@ -503,943 +486,426 @@ final aiCopilotMessagesProvider =
 // Main Screen: AiCopilotScreen
 // ---------------------------------------------------------------------------
 
-/// AI Mechanic & MCP Control Hub with 3-Tier Safety Gate and Human-in-the-Loop Approval Queue.
-class AiCopilotScreen extends ConsumerWidget {
+class AiCopilotScreen extends ConsumerStatefulWidget {
   const AiCopilotScreen({super.key});
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.workshopColors;
-    final mcpEnabled = ref.watch(mcpServerEnabledProvider);
-    final pairingToken = ref.watch(mcpPairingTokenProvider);
-    final safetyMode = ref.watch(mcpSafetyModeProvider);
-    final proposals = ref.watch(pendingApprovalsProvider);
-    final messages = ref.watch(aiCopilotMessagesProvider);
-    final isBusy = ref.watch(aiCopilotBusyProvider);
-    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.60;
-    final vehicle = ref.watch(activeGarageVehicleProvider);
-    final ecus = ref.watch(ecuNodesProvider);
-    final totalDtcs = ecus.fold<int>(0, (sum, e) => sum + e.dtcCount);
-    final pendingCount =
-        proposals.where((p) => p.status == AiProposalStatus.pending).length;
-
-    return SingleChildScrollView(
-      padding: const EdgeInsets.all(16),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Header Banner
-          _AiHeaderBanner(
-            vehicle: vehicle,
-            voltage: voltage,
-            mcpEnabled: mcpEnabled,
-            pendingCount: pendingCount,
-            totalDtcs: totalDtcs,
-          ),
-
-          const SizedBox(height: 16),
-
-          // Responsive 2-column layout on wide screens, stacked on mobile/tablet
-          LayoutBuilder(
-            builder: (context, constraints) {
-              final isWide = constraints.maxWidth >= 980;
-              final leftColumn = Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  _McpServerStatusCard(
-                    mcpEnabled: mcpEnabled,
-                    pairingToken: pairingToken,
-                    safetyMode: safetyMode,
-                  ),
-                  const SizedBox(height: 16),
-                  _PendingApprovalsCard(
-                    proposals: proposals,
-                    voltage: voltage,
-                    safetyMode: safetyMode,
-                  ),
-                ],
-              );
-
-              final rightColumn = _InteractiveCopilotPanel(
-                messages: messages,
-                isBusy: isBusy,
-                colors: colors,
-              );
-
-              if (isWide) {
-                return Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Expanded(flex: 5, child: leftColumn),
-                    const SizedBox(width: 16),
-                    Expanded(flex: 6, child: rightColumn),
-                  ],
-                );
-              }
-
-              return Column(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  leftColumn,
-                  const SizedBox(height: 16),
-                  rightColumn,
-                ],
-              );
-            },
-          ),
-        ],
-      ),
-    );
-  }
+  ConsumerState<AiCopilotScreen> createState() => _AiCopilotScreenState();
 }
 
-// ---------------------------------------------------------------------------
-// Header Banner
-// ---------------------------------------------------------------------------
+class _AiCopilotScreenState extends ConsumerState<AiCopilotScreen> {
+  final TextEditingController _inputController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
-class _AiHeaderBanner extends StatelessWidget {
-  final GarageVehicle vehicle;
-  final double voltage;
-  final bool mcpEnabled;
-  final int pendingCount;
-  final int totalDtcs;
+  static const List<({String label, String prompt})> _starterPrompts = [
+    (label: 'Diagnose faults', prompt: 'Explain active DTCs & root cause'),
+    (label: 'DPF health', prompt: 'Check DPF/FAP health'),
+    (label: 'Pre-purchase check', prompt: 'Pre-purchase inspection summary'),
+  ];
 
-  const _AiHeaderBanner({
-    required this.vehicle,
-    required this.voltage,
-    required this.mcpEnabled,
-    required this.pendingCount,
-    required this.totalDtcs,
-  });
+  @override
+  void dispose() {
+    _inputController.dispose();
+    _scrollController.dispose();
+    super.dispose();
+  }
+
+  void _send(String prompt) {
+    final trimmed = prompt.trim();
+    if (trimmed.isEmpty) return;
+    _inputController.clear();
+    ref.read(aiCopilotMessagesProvider.notifier).runPrompt(trimmed);
+  }
+
+  void _openMcpSetupModal(BuildContext context) {
+    showDialog<void>(
+      context: context,
+      builder: (_) => const _McpSetupDialog(),
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    final voltageOk = voltage >= 12.0;
+    final c = context.workshopColors;
+    final mcpEnabled = ref.watch(mcpServerEnabledProvider);
+    final safetyMode = ref.watch(mcpSafetyModeProvider);
+    final proposals = ref.watch(pendingApprovalsProvider);
+    final pendingProposals = proposals
+        .where((p) => p.status == AiProposalStatus.pending)
+        .toList(growable: false);
+    final messages = ref.watch(aiCopilotMessagesProvider);
+    final isBusy = ref.watch(aiCopilotBusyProvider);
+    final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.60;
 
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Wrap(
-        spacing: 12,
-        runSpacing: 12,
-        alignment: WrapAlignment.spaceBetween,
-        crossAxisAlignment: WrapCrossAlignment.center,
-        children: [
-          Row(
-            mainAxisSize: MainAxisSize.min,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // 1. Compact top bar
+        Container(
+          height: 52,
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          decoration: BoxDecoration(
+            color: c.surfaceBase,
+            border: Border(bottom: BorderSide(color: c.borderSubtle)),
+          ),
+          child: Row(
             children: [
+              Text(
+                'AI Co-Pilot',
+                style: Theme.of(context).textTheme.titleMedium,
+              ),
+              const Spacer(),
               Container(
-                width: 44,
-                height: 44,
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
-                  color: colors.accentCobalt.withAlpha(32),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: colors.accentCobalt.withAlpha(90)),
-                ),
-                child: Icon(
-                  Icons.auto_awesome_rounded,
-                  color: colors.accentCobalt,
-                  size: 24,
+                  color: mcpEnabled ? c.statusOk : c.statusMuted,
+                  shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 12),
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    'AI Mechanic & MCP Control Hub',
-                    style: Theme.of(context).textTheme.headlineSmall,
+              const SizedBox(width: 7),
+              Text(
+                'MCP Server',
+                style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+              ),
+              const SizedBox(width: 6),
+              Transform.scale(
+                scale: 0.78,
+                child: Switch.adaptive(
+                  value: mcpEnabled,
+                  onChanged: (val) =>
+                      ref.read(mcpServerEnabledProvider.notifier).state = val,
+                ),
+              ),
+              const SizedBox(width: 8),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 32),
+                  padding: const EdgeInsets.symmetric(horizontal: 12),
+                  side: BorderSide(color: c.borderSubtle),
+                  textStyle: const TextStyle(
+                    fontSize: 12,
+                    fontWeight: FontWeight.w500,
                   ),
-                  const SizedBox(height: 2),
-                  Text(
-                    '${vehicle.make} ${vehicle.model} · ${vehicle.vin} · $totalDtcs DTC(s)',
-                    style: monoStyle(fontSize: 12, color: colors.textSecondary),
+                ),
+                onPressed: () => _openMcpSetupModal(context),
+                child: const Text('MCP Setup'),
+              ),
+            ],
+          ),
+        ),
+
+        // 2. Main area (optional Approval Card + Chat Stream + Input Bar)
+        Expanded(
+          child: Center(
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 820),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  // Focused Tier-2 Approval Card (only when pending)
+                  if (pendingProposals.isNotEmpty)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 4),
+                      child: _ApprovalCard(
+                        proposal: pendingProposals.first,
+                        extraPendingCount: pendingProposals.length - 1,
+                        voltage: voltage,
+                        safetyMode: safetyMode,
+                      ),
+                    ),
+
+                  // Clean chat / diagnostic stream
+                  Expanded(
+                    child: ListView.separated(
+                      controller: _scrollController,
+                      padding: const EdgeInsets.fromLTRB(20, 16, 20, 16),
+                      itemCount: messages.length + (isBusy ? 1 : 0),
+                      separatorBuilder: (_, __) => const SizedBox(height: 16),
+                      itemBuilder: (context, index) {
+                        if (isBusy && index == messages.length) {
+                          return Row(
+                            children: [
+                              SizedBox(
+                                width: 14,
+                                height: 14,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 1.8,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                              const SizedBox(width: 10),
+                              Text(
+                                'Querying vehicle telemetry...',
+                                style: TextStyle(
+                                  fontSize: 12.5,
+                                  color: c.textSecondary,
+                                ),
+                              ),
+                            ],
+                          );
+                        }
+                        return _MessageItem(message: messages[index]);
+                      },
+                    ),
+                  ),
+
+                  // Starter prompts + clean bottom input bar
+                  Container(
+                    padding: const EdgeInsets.fromLTRB(20, 10, 20, 16),
+                    decoration: BoxDecoration(
+                      border: Border(top: BorderSide(color: c.borderSubtle)),
+                    ),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 6,
+                          children: [
+                            for (final item in _starterPrompts)
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  minimumSize: const Size(0, 30),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 10,
+                                  ),
+                                  side: BorderSide(color: c.borderSubtle),
+                                  foregroundColor: c.textSecondary,
+                                  textStyle: const TextStyle(
+                                    fontSize: 12,
+                                    fontWeight: FontWeight.w500,
+                                  ),
+                                ),
+                                onPressed:
+                                    isBusy ? null : () => _send(item.prompt),
+                                child: Text(item.label),
+                              ),
+                          ],
+                        ),
+                        const SizedBox(height: 10),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: TextField(
+                                controller: _inputController,
+                                enabled: !isBusy,
+                                style: TextStyle(
+                                  fontSize: 13.5,
+                                  color: c.textPrimary,
+                                ),
+                                decoration: const InputDecoration(
+                                  hintText:
+                                      'Ask about faults, DPF health, or live data...',
+                                  contentPadding: EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 10,
+                                  ),
+                                ),
+                                onSubmitted: _send,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            FilledButton(
+                              style: FilledButton.styleFrom(
+                                minimumSize: const Size(72, 42),
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 16,
+                                ),
+                              ),
+                              onPressed: isBusy
+                                  ? null
+                                  : () => _send(_inputController.text),
+                              child: const Text('Send'),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
                   ),
                 ],
               ),
-            ],
+            ),
           ),
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              _StatusPill(
-                icon: Icons.hub_rounded,
-                label: mcpEnabled ? 'MCP :7337 ONLINE' : 'MCP OFFLINE',
-                color: mcpEnabled ? colors.statusOk : colors.statusMuted,
-                bgColor: mcpEnabled ? colors.statusOkBg : colors.statusMutedBg,
-              ),
-              _StatusPill(
-                icon: Icons.bolt_rounded,
-                label: '+BAT ${voltage.toStringAsFixed(2)} V',
-                color: voltageOk ? colors.statusOk : colors.statusFault,
-                bgColor: voltageOk ? colors.statusOkBg : colors.statusFaultBg,
-              ),
-              if (pendingCount > 0)
-                _StatusPill(
-                  icon: Icons.verified_user_rounded,
-                  label: '$pendingCount PENDING APPROVAL',
-                  color: colors.statusCaution,
-                  bgColor: colors.statusCautionBg,
-                ),
-            ],
-          ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }
 
 // ---------------------------------------------------------------------------
-// 1. MCP Server Status Card
+// Focused Tier-2 Approval Card
 // ---------------------------------------------------------------------------
 
-class _McpServerStatusCard extends ConsumerWidget {
-  final bool mcpEnabled;
-  final String pairingToken;
+class _ApprovalCard extends ConsumerWidget {
+  final AiProposal proposal;
+  final int extraPendingCount;
+  final double voltage;
   final AiSafetyMode safetyMode;
 
-  const _McpServerStatusCard({
-    required this.mcpEnabled,
-    required this.pairingToken,
+  const _ApprovalCard({
+    required this.proposal,
+    required this.extraPendingCount,
+    required this.voltage,
     required this.safetyMode,
   });
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.workshopColors;
-    final snippet = buildMcpConfigSnippet(pairingToken);
+    final c = context.workshopColors;
+    final voltageOk = voltage >= 12.0;
+    final readOnlyBlocked = safetyMode == AiSafetyMode.readOnlyStrict;
+    final canApprove = voltageOk && !readOnlyBlocked;
 
     return Container(
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.all(14),
       decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.borderSubtle),
+        color: c.surfaceCard,
+        borderRadius: BorderRadius.circular(8),
+        border: Border.all(color: c.borderSubtle),
       ),
       child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Row(
             children: [
-              Icon(Icons.dns_rounded, color: colors.statusBus, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Local MCP Server',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'http://127.0.0.1:7337/mcp · Claude Desktop / Cursor / Antigravity',
-                      style: monoStyle(fontSize: 11.5, color: colors.textSecondary),
-                    ),
-                  ],
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: c.statusCaution,
+                  shape: BoxShape.circle,
                 ),
               ),
-              Switch.adaptive(
-                value: mcpEnabled,
-                activeTrackColor: colors.statusOk,
-                onChanged: (val) =>
-                    ref.read(mcpServerEnabledProvider.notifier).state = val,
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  proposal.title,
+                  style: TextStyle(
+                    fontSize: 14,
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                  ),
+                ),
+              ),
+              Text(
+                extraPendingCount > 0
+                    ? '${proposal.ecuId} · +$extraPendingCount more'
+                    : proposal.ecuId,
+                style: monoStyle(fontSize: 11.5, color: c.textSecondary),
               ),
             ],
           ),
+          const SizedBox(height: 10),
 
-          const SizedBox(height: 14),
-          const Divider(),
-          const SizedBox(height: 14),
-
-          // 6-digit Pairing Token Row
+          // Concise before / after diff
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            width: double.infinity,
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
             decoration: BoxDecoration(
-              color: colors.surfaceInset,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: colors.borderSubtle),
+              color: c.surfaceInset,
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: c.borderSubtle),
             ),
-            child: Row(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Icon(Icons.key_rounded, color: colors.statusWarn, size: 18),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
+                Text.rich(
+                  TextSpan(
+                    style: monoStyle(fontSize: 12, color: c.textPrimary),
                     children: [
-                      Text(
-                        'PAIRING TOKEN (BEARER AUTH)',
-                        style: Theme.of(context).textTheme.labelSmall,
+                      TextSpan(
+                        text: proposal.beforeValue,
+                        style: TextStyle(color: c.textSecondary),
                       ),
-                      const SizedBox(height: 2),
-                      Text(
-                        '${pairingToken.substring(0, 3)} ${pairingToken.substring(3)}',
-                        style: monoStyle(
-                          fontSize: 18,
-                          fontWeight: FontWeight.w700,
-                          color: colors.textPrimary,
-                          letterSpacing: 2.5,
+                      TextSpan(
+                        text: '  →  ',
+                        style: TextStyle(color: c.textSecondary),
+                      ),
+                      TextSpan(
+                        text: proposal.afterValue,
+                        style: TextStyle(
+                          fontWeight: FontWeight.w600,
+                          color: c.textPrimary,
                         ),
                       ),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Copy Pairing Token',
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: pairingToken));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Pairing token copied to clipboard')),
-                    );
-                  },
-                  icon: const Icon(Icons.copy_rounded, size: 18),
-                ),
-                IconButton(
-                  tooltip: 'Regenerate 6-digit token',
-                  onPressed: () {
-                    final next = generateSixDigitToken();
-                    ref.read(mcpPairingTokenProvider.notifier).state = next;
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('New MCP pairing token generated: $next')),
-                    );
-                  },
-                  icon: const Icon(Icons.refresh_rounded, size: 20),
+                const SizedBox(height: 3),
+                Text(
+                  proposal.rawHexDiff,
+                  style: monoStyle(fontSize: 11, color: c.textSecondary),
                 ),
               ],
             ),
           ),
 
-          const SizedBox(height: 12),
-
-          // One-tap Copy MCP JSON Config
-          Row(
-            children: [
-              Expanded(
-                child: FilledButton.icon(
-                  onPressed: () {
-                    Clipboard.setData(ClipboardData(text: snippet));
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text(
-                          'MCP JSON config copied (Claude Desktop / Cursor / Antigravity)',
-                        ),
-                      ),
-                    );
-                  },
-                  icon: const Icon(Icons.content_copy_rounded, size: 17),
-                  label: const Text('Copy MCP JSON Config'),
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 10),
-
-          // Compact JSON preview box
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: colors.surfaceInset,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.borderSubtle),
-            ),
-            child: SelectableText(
-              snippet,
-              style: monoStyle(fontSize: 11, color: colors.textSecondary, height: 1.35),
-            ),
-          ),
-
-          const SizedBox(height: 14),
-          const Divider(),
-          const SizedBox(height: 12),
-
-          // Safety Mode Selector
-          Text(
-            'AUTOMOTIVE SAFETY MODE',
-            style: Theme.of(context).textTheme.labelSmall,
-          ),
-          const SizedBox(height: 8),
-          SegmentedButton<AiSafetyMode>(
-            showSelectedIcon: false,
-            segments: [
-              for (final mode in AiSafetyMode.values)
-                ButtonSegment<AiSafetyMode>(
-                  value: mode,
-                  label: Text(
-                    mode.shortLabel,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-                  ),
-                ),
-            ],
-            selected: {safetyMode},
-            onSelectionChanged: (selection) {
-              if (selection.isNotEmpty) {
-                ref.read(mcpSafetyModeProvider.notifier).state = selection.first;
-              }
-            },
-          ),
-          const SizedBox(height: 8),
-          Text(
-            safetyMode.description,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 2. Pending AI Approvals Queue (Tier 2 Human-in-the-Loop Gate)
-// ---------------------------------------------------------------------------
-
-class _PendingApprovalsCard extends ConsumerWidget {
-  final List<AiProposal> proposals;
-  final double voltage;
-  final AiSafetyMode safetyMode;
-
-  const _PendingApprovalsCard({
-    required this.proposals,
-    required this.voltage,
-    required this.safetyMode,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.workshopColors;
-    final voltageOk = voltage >= 12.0;
-    final readOnlyBlocked = safetyMode == AiSafetyMode.readOnlyStrict;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(
-          color: proposals.any((p) => p.status == AiProposalStatus.pending)
-              ? colors.statusCaution.withAlpha(140)
-              : colors.borderSubtle,
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.shield_rounded, color: colors.statusCaution, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Pending AI Approvals (Tier 2 Gate)',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'Actuator tests & telecoding writes never auto-execute',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-              _StatusPill(
-                icon: voltageOk ? Icons.check_circle_rounded : Icons.warning_amber_rounded,
-                label: voltageOk
-                    ? '${voltage.toStringAsFixed(2)}V >= 12.0V'
-                    : '${voltage.toStringAsFixed(2)}V LOW',
-                color: voltageOk ? colors.statusOk : colors.statusFault,
-                bgColor: voltageOk ? colors.statusOkBg : colors.statusFaultBg,
-              ),
-            ],
-          ),
-
           if (readOnlyBlocked) ...[
-            const SizedBox(height: 10),
-            Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: colors.statusWarnBg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colors.statusWarn.withAlpha(120)),
-              ),
-              child: Text(
-                'Read-Only Strict mode is active — switch to Standard + Human Approval to execute Tier 2 proposals.',
-                style: TextStyle(fontSize: 12, color: colors.statusWarn),
-              ),
+            const SizedBox(height: 8),
+            Text(
+              'Read-Only mode is active. Change safety mode in MCP Setup to approve.',
+              style: TextStyle(fontSize: 12, color: c.statusWarn),
             ),
           ],
 
           const SizedBox(height: 12),
 
-          if (proposals.isEmpty)
-            Container(
-              padding: const EdgeInsets.all(18),
-              decoration: BoxDecoration(
-                color: colors.surfaceInset,
-                borderRadius: BorderRadius.circular(10),
-              ),
-              child: Text(
-                'No Tier 2 proposals in queue. When an AI client proposes an actuator test or telecoding change, it will appear here for physical approval.',
-                style: Theme.of(context).textTheme.bodySmall,
-                textAlign: TextAlign.center,
-              ),
-            )
-          else
-            for (final proposal in proposals) ...[
-              _ProposalTile(
-                proposal: proposal,
-                voltage: voltage,
-                canApprove: voltageOk && !readOnlyBlocked,
-              ),
-              const SizedBox(height: 10),
-            ],
-
-          // Helpful demo button to stage an actuator test proposal too
-          Align(
-            alignment: Alignment.centerRight,
-            child: TextButton.icon(
-              onPressed: () {
-                ref.read(pendingApprovalsProvider.notifier).addProposal(
-                      AiProposal(
-                        id: 'prop-act-${DateTime.now().millisecondsSinceEpoch % 10000}',
-                        kind: AiProposalKind.actuatorTest,
-                        ecuId: 'EDC16C34',
-                        title: 'Turbo VGT Solenoid Valve Test',
-                        summary:
-                            'Command turbocharger vacuum electrovalve to 50% duty cycle for 5 seconds to verify actuator movement for P0299 diagnosis.',
-                        parameterLabel: 'Turbo VGT Electrovalve (0x2F)',
-                        beforeValue: '0% (Idle / Closed)',
-                        afterValue: '50% Duty Cycle (5s pulse)',
-                        rawHexDiff: 'UDS 2F 01 03 32 (EDC16C34 0x6A8)',
-                        preconditions: const [
-                          'Ignition ON, Engine OFF',
-                          'Battery voltage >= 12.0 V',
-                          'Listen for solenoid click & observe actuator rod',
-                        ],
-                        createdAt: DateTime.now(),
-                      ),
-                    );
-              },
-              icon: const Icon(Icons.add_task_rounded, size: 16),
-              label: const Text('Simulate AI Actuator Proposal'),
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-class _ProposalTile extends ConsumerWidget {
-  final AiProposal proposal;
-  final double voltage;
-  final bool canApprove;
-
-  const _ProposalTile({
-    required this.proposal,
-    required this.voltage,
-    required this.canApprove,
-  });
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final colors = context.workshopColors;
-    final isPending = proposal.status == AiProposalStatus.pending;
-    final isApproved = proposal.status == AiProposalStatus.approvedExecuted;
-
-    final kindLabel = proposal.kind == AiProposalKind.telecoding
-        ? 'TELECODING WRITE'
-        : 'ACTUATOR TEST';
-    final kindColor = proposal.kind == AiProposalKind.telecoding
-        ? colors.statusCaution
-        : colors.statusBus;
-
-    return Container(
-      padding: const EdgeInsets.all(14),
-      decoration: BoxDecoration(
-        color: colors.surfaceElevated,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: isApproved
-              ? colors.statusOk.withAlpha(140)
-              : (isPending ? colors.borderActive : colors.borderSubtle),
-        ),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
           Row(
             children: [
               Container(
-                padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                width: 7,
+                height: 7,
                 decoration: BoxDecoration(
-                  color: kindColor.withAlpha(32),
-                  borderRadius: BorderRadius.circular(6),
-                ),
-                child: Text(
-                  kindLabel,
-                  style: monoStyle(
-                    fontSize: 10.5,
-                    fontWeight: FontWeight.w700,
-                    color: kindColor,
-                  ),
+                  color: voltageOk ? c.statusOk : c.statusFault,
+                  shape: BoxShape.circle,
                 ),
               ),
-              const SizedBox(width: 8),
+              const SizedBox(width: 6),
               Text(
-                proposal.ecuId,
-                style: monoStyle(fontSize: 12, fontWeight: FontWeight.w700, color: colors.textPrimary),
+                '${voltage.toStringAsFixed(1)} V ${voltageOk ? "OK" : "LOW"}',
+                style: monoStyle(
+                  fontSize: 12,
+                  color: voltageOk ? c.textSecondary : c.statusFault,
+                ),
               ),
               const Spacer(),
-              Text(
-                proposal.id,
-                style: monoStyle(fontSize: 11, color: colors.textSecondary),
-              ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Text(
-            proposal.title,
-            style: Theme.of(context).textTheme.titleMedium,
-          ),
-          const SizedBox(height: 4),
-          Text(
-            proposal.summary,
-            style: Theme.of(context).textTheme.bodySmall,
-          ),
-          const SizedBox(height: 10),
-
-          // Exact Before / After Diff Box
-          Container(
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: colors.surfaceInset,
-              borderRadius: BorderRadius.circular(8),
-              border: Border.all(color: colors.borderSubtle),
-            ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  proposal.parameterLabel,
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textSecondary,
-                  ),
+              OutlinedButton(
+                style: OutlinedButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 14),
+                  side: BorderSide(color: c.borderSubtle),
+                  foregroundColor: c.textSecondary,
                 ),
-                const SizedBox(height: 6),
-                Wrap(
-                  spacing: 8,
-                  runSpacing: 6,
-                  crossAxisAlignment: WrapCrossAlignment.center,
-                  children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: colors.statusFaultBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '- ${proposal.beforeValue}',
-                        style: monoStyle(fontSize: 12, color: colors.statusFault),
-                      ),
-                    ),
-                    Icon(Icons.arrow_forward_rounded, size: 15, color: colors.textSecondary),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                      decoration: BoxDecoration(
-                        color: colors.statusOkBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: Text(
-                        '+ ${proposal.afterValue}',
-                        style: monoStyle(fontSize: 12, color: colors.statusOk),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  proposal.rawHexDiff,
-                  style: monoStyle(fontSize: 11, color: colors.statusBus),
-                ),
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Preconditions
-          for (final pre in proposal.preconditions)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 3),
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Icon(
-                    Icons.check_circle_outline_rounded,
-                    size: 14,
-                    color: colors.statusOk,
-                  ),
-                  const SizedBox(width: 6),
-                  Expanded(
-                    child: Text(
-                      pre,
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ),
-                ],
-              ),
-            ),
-
-          const SizedBox(height: 12),
-
-          // Approve / Reject Buttons or Final Decision Badge
-          if (isPending)
-            Row(
-              children: [
-                Expanded(
-                  child: FilledButton.icon(
-                    style: FilledButton.styleFrom(
-                      backgroundColor: canApprove ? colors.statusOk : colors.statusMuted,
-                      foregroundColor: Colors.white,
-                    ),
-                    onPressed: canApprove
-                        ? () async {
-                            final ok = await ref
-                                .read(pendingApprovalsProvider.notifier)
-                                .approveAndExecute(proposal.id, voltage);
-                            if (context.mounted && ok) {
-                              ScaffoldMessenger.of(context).showSnackBar(
-                                SnackBar(
-                                  content: Text(
-                                    'Approved & executed: ${proposal.title} (${proposal.ecuId})',
-                                  ),
-                                ),
-                              );
-                            }
-                          }
-                        : null,
-                    icon: const Icon(Icons.verified_rounded, size: 18),
-                    label: const Text('Approve & Execute'),
-                  ),
-                ),
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  onPressed: () {
-                    ref.read(pendingApprovalsProvider.notifier).reject(proposal.id);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      SnackBar(content: Text('Rejected proposal: ${proposal.title}')),
-                    );
-                  },
-                  icon: Icon(Icons.close_rounded, size: 18, color: colors.statusFault),
-                  label: Text(
-                    'Reject',
-                    style: TextStyle(color: colors.statusFault),
-                  ),
-                ),
-              ],
-            )
-          else
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
-              decoration: BoxDecoration(
-                color: isApproved ? colors.statusOkBg : colors.statusFaultBg,
-                borderRadius: BorderRadius.circular(8),
-              ),
-              child: Row(
-                children: [
-                  Icon(
-                    isApproved ? Icons.check_circle_rounded : Icons.cancel_rounded,
-                    size: 16,
-                    color: isApproved ? colors.statusOk : colors.statusFault,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      proposal.decisionNote ??
-                          (isApproved ? 'Approved & executed' : 'Rejected'),
-                      style: monoStyle(
-                        fontSize: 12,
-                        color: isApproved ? colors.statusOk : colors.statusFault,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-        ],
-      ),
-    );
-  }
-}
-
-// ---------------------------------------------------------------------------
-// 3. Interactive AI Diagnostic Co-Pilot Panel
-// ---------------------------------------------------------------------------
-
-class _InteractiveCopilotPanel extends ConsumerStatefulWidget {
-  final List<AiChatMessage> messages;
-  final bool isBusy;
-  final WorkshopColors colors;
-
-  const _InteractiveCopilotPanel({
-    required this.messages,
-    required this.isBusy,
-    required this.colors,
-  });
-
-  @override
-  ConsumerState<_InteractiveCopilotPanel> createState() =>
-      _InteractiveCopilotPanelState();
-}
-
-class _InteractiveCopilotPanelState
-    extends ConsumerState<_InteractiveCopilotPanel> {
-  final TextEditingController _controller = TextEditingController();
-
-  static const List<String> _quickPrompts = [
-    'Diagnose my car',
-    'Explain active DTCs & root cause',
-    'Check DPF/FAP health',
-    'Pre-purchase inspection summary',
-  ];
-
-  @override
-  void dispose() {
-    _controller.dispose();
-    super.dispose();
-  }
-
-  void _send(String prompt) {
-    if (prompt.trim().isEmpty) return;
-    _controller.clear();
-    ref.read(aiCopilotMessagesProvider.notifier).runPrompt(prompt);
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = widget.colors;
-
-    return Container(
-      padding: const EdgeInsets.all(16),
-      decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        borderRadius: BorderRadius.circular(14),
-        border: Border.all(color: colors.borderSubtle),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(Icons.psychology_rounded, color: colors.accentCobalt, size: 20),
-              const SizedBox(width: 8),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Interactive AI Diagnostic Co-Pilot',
-                      style: Theme.of(context).textTheme.titleMedium,
-                    ),
-                    Text(
-                      'Queries live Riverpod ECU, DPF, voltage & bus telemetry with structured tool cards',
-                      style: Theme.of(context).textTheme.bodySmall,
-                    ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-
-          const SizedBox(height: 12),
-
-          // Quick Diagnostic Prompt Chips
-          Wrap(
-            spacing: 8,
-            runSpacing: 8,
-            children: [
-              for (final chip in _quickPrompts)
-                ActionChip(
-                  avatar: Icon(
-                    Icons.bolt_rounded,
-                    size: 16,
-                    color: colors.accentCobalt,
-                  ),
-                  label: Text(chip),
-                  onPressed: widget.isBusy ? null : () => _send(chip),
-                ),
-            ],
-          ),
-
-          const SizedBox(height: 14),
-          const Divider(),
-          const SizedBox(height: 12),
-
-          // Message Stream
-          ConstrainedBox(
-            constraints: const BoxConstraints(minHeight: 320, maxHeight: 540),
-            child: ListView.separated(
-              shrinkWrap: true,
-              itemCount: widget.messages.length + (widget.isBusy ? 1 : 0),
-              separatorBuilder: (_, __) => const SizedBox(height: 12),
-              itemBuilder: (context, index) {
-                if (widget.isBusy && index == widget.messages.length) {
-                  return Row(
-                    children: [
-                      SizedBox(
-                        width: 16,
-                        height: 16,
-                        child: CircularProgressIndicator(
-                          strokeWidth: 2,
-                          color: colors.accentCobalt,
-                        ),
-                      ),
-                      const SizedBox(width: 10),
-                      Text(
-                        'Running Tier 0 diagnostic tools...',
-                        style: monoStyle(fontSize: 12, color: colors.textSecondary),
-                      ),
-                    ],
+                onPressed: () {
+                  ref.read(pendingApprovalsProvider.notifier).reject(proposal.id);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text('Rejected: ${proposal.title}')),
                   );
-                }
-
-                final msg = widget.messages[index];
-                return _ChatMessageBubble(message: msg);
-              },
-            ),
-          ),
-
-          const SizedBox(height: 14),
-
-          // Prompt Input Bar
-          Row(
-            children: [
-              Expanded(
-                child: TextField(
-                  controller: _controller,
-                  enabled: !widget.isBusy,
-                  decoration: const InputDecoration(
-                    hintText: 'Ask about DTCs, DPF soot, boost leak, or inspection...',
-                  ),
-                  onSubmitted: _send,
-                ),
+                },
+                child: const Text('Reject'),
               ),
-              const SizedBox(width: 10),
-              FilledButton.icon(
-                onPressed: widget.isBusy ? null : () => _send(_controller.text),
-                icon: const Icon(Icons.send_rounded, size: 17),
-                label: const Text('Ask'),
+              const SizedBox(width: 8),
+              FilledButton(
+                style: FilledButton.styleFrom(
+                  minimumSize: const Size(0, 34),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                ),
+                onPressed: canApprove
+                    ? () async {
+                        final ok = await ref
+                            .read(pendingApprovalsProvider.notifier)
+                            .approveAndExecute(proposal.id, voltage);
+                        if (context.mounted && ok) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text('Approved: ${proposal.title}'),
+                            ),
+                          );
+                        }
+                      }
+                    : null,
+                child: const Text('Approve'),
               ),
             ],
           ),
@@ -1449,25 +915,29 @@ class _InteractiveCopilotPanelState
   }
 }
 
-class _ChatMessageBubble extends StatelessWidget {
+// ---------------------------------------------------------------------------
+// Minimal Chat Message Item
+// ---------------------------------------------------------------------------
+
+class _MessageItem extends StatelessWidget {
   final AiChatMessage message;
 
-  const _ChatMessageBubble({required this.message});
+  const _MessageItem({required this.message});
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
+    final c = context.workshopColors;
 
     if (message.isUser) {
       return Align(
         alignment: Alignment.centerRight,
         child: Container(
-          constraints: const BoxConstraints(maxWidth: 460),
+          constraints: const BoxConstraints(maxWidth: 480),
           padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
           decoration: BoxDecoration(
-            color: colors.accentCobalt.withAlpha(40),
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.accentCobalt.withAlpha(110)),
+            color: c.surfaceCard,
+            borderRadius: BorderRadius.circular(8),
+            border: Border.all(color: c.borderSubtle),
           ),
           child: Text(
             message.text,
@@ -1478,83 +948,22 @@ class _ChatMessageBubble extends StatelessWidget {
     }
 
     return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
+      crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        // Structured Tool Call Cards
-        for (final tc in message.toolCalls) ...[
-          Container(
-            margin: const EdgeInsets.only(bottom: 8),
-            padding: const EdgeInsets.all(10),
-            decoration: BoxDecoration(
-              color: colors.surfaceInset,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: colors.borderSubtle),
+        if (message.toolCalls.isNotEmpty) ...[
+          for (final tc in message.toolCalls)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 4),
+              child: Text(
+                '↳ ${tc.toolName} · ${tc.summary}',
+                style: monoStyle(fontSize: 11.5, color: c.textSecondary),
+              ),
             ),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Row(
-                  children: [
-                    Icon(Icons.terminal_rounded, size: 15, color: colors.statusBus),
-                    const SizedBox(width: 6),
-                    Text(
-                      tc.toolName,
-                      style: monoStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w700,
-                        color: colors.statusBus,
-                      ),
-                    ),
-                    const Spacer(),
-                    Container(
-                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                      decoration: BoxDecoration(
-                        color: colors.statusOkBg,
-                        borderRadius: BorderRadius.circular(5),
-                      ),
-                      child: Text(
-                        tc.tierLabel,
-                        style: monoStyle(fontSize: 10, color: colors.statusOk),
-                      ),
-                    ),
-                  ],
-                ),
-                const SizedBox(height: 4),
-                Text(
-                  tc.summary,
-                  style: Theme.of(context).textTheme.bodySmall,
-                ),
-                if (tc.details.isNotEmpty) ...[
-                  const SizedBox(height: 6),
-                  Wrap(
-                    spacing: 10,
-                    runSpacing: 4,
-                    children: [
-                      for (final entry in tc.details.entries)
-                        Text(
-                          '${entry.key}: ${entry.value}',
-                          style: monoStyle(fontSize: 11, color: colors.textSecondary),
-                        ),
-                    ],
-                  ),
-                ],
-              ],
-            ),
-          ),
+          const SizedBox(height: 6),
         ],
-
-        // Plain-English Mechanic Explanation
-        Container(
-          padding: const EdgeInsets.all(12),
-          decoration: BoxDecoration(
-            color: colors.surfaceElevated,
-            borderRadius: BorderRadius.circular(12),
-            border: Border.all(color: colors.borderSubtle),
-          ),
-          child: SelectableText(
-            message.text,
-            style: Theme.of(context).textTheme.bodyMedium,
-          ),
+        SelectableText(
+          message.text,
+          style: Theme.of(context).textTheme.bodyMedium?.copyWith(height: 1.5),
         ),
       ],
     );
@@ -1562,46 +971,165 @@ class _ChatMessageBubble extends StatelessWidget {
 }
 
 // ---------------------------------------------------------------------------
-// Shared Small Status Pill
+// Clean MCP Setup Modal Dialog (hides config clutter until needed)
 // ---------------------------------------------------------------------------
 
-class _StatusPill extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final Color color;
-  final Color bgColor;
-
-  const _StatusPill({
-    required this.icon,
-    required this.label,
-    required this.color,
-    required this.bgColor,
-  });
+class _McpSetupDialog extends ConsumerWidget {
+  const _McpSetupDialog();
 
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-      decoration: BoxDecoration(
-        color: bgColor,
-        borderRadius: BorderRadius.circular(8),
-        border: Border.all(color: color.withAlpha(90)),
-      ),
-      child: Row(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Icon(icon, size: 14, color: color),
-          const SizedBox(width: 6),
-          Text(
-            label,
-            style: monoStyle(
-              fontSize: 11.5,
-              fontWeight: FontWeight.w700,
-              color: color,
-            ),
+  Widget build(BuildContext context, WidgetRef ref) {
+    final c = context.workshopColors;
+    final pairingToken = ref.watch(mcpPairingTokenProvider);
+    final safetyMode = ref.watch(mcpSafetyModeProvider);
+    final snippet = buildMcpConfigSnippet(pairingToken);
+
+    return AlertDialog(
+      title: const Text('MCP Server Setup'),
+      content: SizedBox(
+        width: 500,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Pairing token
+              Text(
+                'PAIRING TOKEN',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              const SizedBox(height: 6),
+              Container(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                decoration: BoxDecoration(
+                  color: c.surfaceInset,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                child: Row(
+                  children: [
+                    Text(
+                      '${pairingToken.substring(0, 3)} ${pairingToken.substring(3)}',
+                      style: monoStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w600,
+                        color: c.textPrimary,
+                        letterSpacing: 2.0,
+                      ),
+                    ),
+                    const Spacer(),
+                    IconButton(
+                      tooltip: 'Copy token',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        Clipboard.setData(ClipboardData(text: pairingToken));
+                        ScaffoldMessenger.of(context).showSnackBar(
+                          const SnackBar(content: Text('Token copied.')),
+                        );
+                      },
+                      icon: const Icon(Icons.copy_rounded, size: 17),
+                    ),
+                    IconButton(
+                      tooltip: 'Regenerate token',
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        ref.read(mcpPairingTokenProvider.notifier).state =
+                            generateSixDigitToken();
+                      },
+                      icon: const Icon(Icons.refresh_rounded, size: 18),
+                    ),
+                  ],
+                ),
+              ),
+
+              const SizedBox(height: 16),
+
+              // Safety mode
+              Text(
+                'SAFETY MODE',
+                style: Theme.of(context).textTheme.labelSmall,
+              ),
+              const SizedBox(height: 8),
+              SegmentedButton<AiSafetyMode>(
+                showSelectedIcon: false,
+                segments: [
+                  for (final mode in AiSafetyMode.values)
+                    ButtonSegment<AiSafetyMode>(
+                      value: mode,
+                      label: Text(
+                        mode.shortLabel,
+                        style: const TextStyle(fontSize: 12),
+                      ),
+                    ),
+                ],
+                selected: {safetyMode},
+                onSelectionChanged: (selection) {
+                  if (selection.isNotEmpty) {
+                    ref.read(mcpSafetyModeProvider.notifier).state =
+                        selection.first;
+                  }
+                },
+              ),
+              const SizedBox(height: 6),
+              Text(
+                safetyMode.description,
+                style: Theme.of(context).textTheme.bodySmall,
+              ),
+
+              const SizedBox(height: 16),
+
+              // Claude / Cursor JSON snippet
+              Row(
+                children: [
+                  Text(
+                    'CLAUDE / CURSOR JSON',
+                    style: Theme.of(context).textTheme.labelSmall,
+                  ),
+                  const Spacer(),
+                  TextButton(
+                    style: TextButton.styleFrom(
+                      visualDensity: VisualDensity.compact,
+                      padding: const EdgeInsets.symmetric(horizontal: 8),
+                    ),
+                    onPressed: () {
+                      Clipboard.setData(ClipboardData(text: snippet));
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('MCP JSON config copied to clipboard.'),
+                        ),
+                      );
+                    },
+                    child: const Text('Copy JSON'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 4),
+              Container(
+                padding: const EdgeInsets.all(10),
+                decoration: BoxDecoration(
+                  color: c.surfaceInset,
+                  borderRadius: BorderRadius.circular(6),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                child: SelectableText(
+                  snippet,
+                  style: monoStyle(
+                    fontSize: 11,
+                    color: c.textSecondary,
+                    height: 1.35,
+                  ),
+                ),
+              ),
+            ],
           ),
-        ],
+        ),
       ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.of(context).pop(),
+          child: const Text('Done'),
+        ),
+      ],
     );
   }
 }

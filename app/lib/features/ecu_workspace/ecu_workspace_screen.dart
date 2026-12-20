@@ -13,6 +13,15 @@ import 'telecoding_tab.dart';
 class EcuWorkspaceScreen extends ConsumerWidget {
   const EcuWorkspaceScreen({super.key});
 
+  Color _ecuDotColor(WorkshopColors wc, EcuNode ecu) {
+    if (ecu.status == EcuScanStatus.error) return wc.statusFault;
+    if (ecu.dtcCount > 0) {
+      final hasActive = ecu.dtcs.any((d) => d.active || d.confirmed);
+      return hasActive ? wc.statusFault : wc.statusWarn;
+    }
+    return ecu.status == EcuScanStatus.present ? wc.statusOk : wc.statusMuted;
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wc = context.workshopColors;
@@ -26,239 +35,96 @@ class EcuWorkspaceScreen extends ConsumerWidget {
             e.status == EcuScanStatus.present ||
             e.status == EcuScanStatus.error)
         .toList();
-    final stripEcus = respondingEcus.isNotEmpty ? respondingEcus : ecus;
+    final selectorEcus = respondingEcus.isNotEmpty ? respondingEcus : ecus;
+    final activeEcu = selectedEcu != null &&
+            selectorEcus.any((e) => e.id == selectedEcu.id)
+        ? selectedEcu
+        : (selectorEcus.isNotEmpty ? selectorEcus.first : null);
 
     return DefaultTabController(
       length: 5,
       child: Builder(
         builder: (tabContext) {
-          return Padding(
-            padding: const EdgeInsets.all(16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                // ECU Selector Chip Strip for quick switching between responding ECUs
-                SizedBox(
-                  height: 44,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    itemCount: stripEcus.length,
-                    separatorBuilder: (_, __) => const SizedBox(width: 8),
-                    itemBuilder: (context, index) {
-                      final ecu = stripEcus[index];
-                      final isSelected = ecu.id == selectedEcu?.id;
-                      final hasFaults = ecu.dtcCount > 0;
-                      final hasActive =
-                          ecu.dtcs.any((d) => d.active || d.confirmed);
-                      final dotColor = hasFaults
-                          ? (hasActive ? wc.statusFault : wc.statusWarn)
-                          : wc.statusOk;
-
-                      return ChoiceChip(
-                        selected: isSelected,
-                        onSelected: (_) {
+          return Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              // Clean top bar: ECU selector dropdown + subtle metadata
+              Padding(
+                padding: const EdgeInsets.fromLTRB(24, 18, 24, 0),
+                child: Wrap(
+                  spacing: 16,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    if (activeEcu != null)
+                      _EcuDropdownSelector(
+                        ecus: selectorEcus,
+                        selectedEcu: activeEcu,
+                        dotColorBuilder: (ecu) => _ecuDotColor(wc, ecu),
+                        onSelected: (ecuId) {
                           ref.read(selectedEcuIdProvider.notifier).state =
-                              ecu.id;
+                              ecuId;
                         },
-                        avatar: Container(
-                          width: 9,
-                          height: 9,
-                          decoration: BoxDecoration(
-                            color: dotColor,
-                            shape: BoxShape.circle,
-                          ),
-                        ),
-                        label: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            Text(ecu.id),
-                            if (hasFaults) ...[
-                              const SizedBox(width: 6),
-                              Container(
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 5,
-                                  vertical: 1,
-                                ),
-                                decoration: BoxDecoration(
-                                  color: dotColor.withValues(alpha: 0.2),
-                                  borderRadius: BorderRadius.circular(4),
-                                ),
-                                child: Text(
-                                  '${ecu.dtcCount}',
-                                  style: monoStyle(
-                                    fontSize: 10.5,
-                                    fontWeight: FontWeight.w700,
-                                    color: dotColor,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      );
-                    },
-                  ),
-                ),
-                const SizedBox(height: 10),
-
-                // Active ECU Header + 5 Non-Blocking Tabs
-                Container(
-                  decoration: BoxDecoration(
-                    color: wc.surfaceCard,
-                    borderRadius: BorderRadius.circular(12),
-                    border: Border.all(color: wc.borderSubtle),
-                  ),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      if (selectedEcu != null)
-                        Padding(
-                          padding: const EdgeInsets.fromLTRB(14, 12, 14, 6),
-                          child: Wrap(
-                            spacing: 12,
-                            runSpacing: 6,
-                            alignment: WrapAlignment.spaceBetween,
-                            crossAxisAlignment: WrapCrossAlignment.center,
-                            children: [
-                              Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    selectedEcu.name,
-                                    style:
-                                        Theme.of(context).textTheme.titleMedium,
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text(
-                                    '${selectedEcu.identification ?? selectedEcu.family} · ${selectedEcu.protocol} · 0x${selectedEcu.txId.toRadixString(16).toUpperCase()}/0x${selectedEcu.rxId.toRadixString(16).toUpperCase()}',
-                                    style: monoStyle(
-                                      fontSize: 11.5,
-                                      color: wc.textSecondary,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                              Row(
-                                mainAxisSize: MainAxisSize.min,
-                                children: [
-                                  Container(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 8,
-                                      vertical: 4,
-                                    ),
-                                    decoration: BoxDecoration(
-                                      color: wc.statusBusBg,
-                                      borderRadius: BorderRadius.circular(6),
-                                      border: Border.all(
-                                        color:
-                                            wc.statusBus.withValues(alpha: 0.45),
-                                      ),
-                                    ),
-                                    child: Row(
-                                      mainAxisSize: MainAxisSize.min,
-                                      children: [
-                                        Container(
-                                          width: 7,
-                                          height: 7,
-                                          decoration: BoxDecoration(
-                                            color: wc.statusBus,
-                                            shape: BoxShape.circle,
-                                          ),
-                                        ),
-                                        const SizedBox(width: 6),
-                                        Text(
-                                          'Keepalive 0x3E · 3.0s',
-                                          style: monoStyle(
-                                            fontSize: 11,
-                                            fontWeight: FontWeight.w600,
-                                            color: wc.statusBus,
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ],
-                          ),
-                        ),
-                      TabBar(
-                        isScrollable: true,
-                        tabAlignment: TabAlignment.start,
-                        indicatorColor: wc.accentCobalt,
-                        labelColor: wc.accentCobalt,
-                        unselectedLabelColor: wc.textSecondary,
-                        dividerColor: wc.borderSubtle,
-                        tabs: [
-                          Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.report_problem_outlined,
-                                    size: 16),
-                                const SizedBox(width: 6),
-                                Text(
-                                  selectedEcu != null && selectedEcu.dtcCount > 0
-                                      ? 'Faults (${selectedEcu.dtcCount})'
-                                      : 'Faults',
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.show_chart_rounded, size: 16),
-                                SizedBox(width: 6),
-                                Text('Live Data'),
-                              ],
-                            ),
-                          ),
-                          const Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.precision_manufacturing_outlined,
-                                    size: 16),
-                                SizedBox(width: 6),
-                                Text('Actuators'),
-                              ],
-                            ),
-                          ),
-                          Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                const Icon(Icons.tune_rounded, size: 16),
-                                const SizedBox(width: 6),
-                                Text(
-                                  dirtyTelecodingCount > 0
-                                      ? 'Telecoding ($dirtyTelecodingCount)'
-                                      : 'Telecoding',
-                                ),
-                              ],
-                            ),
-                          ),
-                          const Tab(
-                            child: Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Icon(Icons.checklist_rtl_rounded, size: 16),
-                                SizedBox(width: 6),
-                                Text('Guided'),
-                              ],
-                            ),
-                          ),
-                        ],
                       ),
-                    ],
-                  ),
+                    if (activeEcu != null)
+                      Text(
+                        '${activeEcu.identification ?? activeEcu.family} · ${activeEcu.protocol}',
+                        style: monoStyle(
+                          fontSize: 12,
+                          color: wc.textSecondary,
+                        ),
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                  ],
                 ),
-                const SizedBox(height: 12),
+              ),
+              const SizedBox(height: 10),
 
-                // Non-blocking Tab Views
-                Expanded(
+              // Clean underline TabBar
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: TabBar(
+                  isScrollable: true,
+                  tabAlignment: TabAlignment.start,
+                  indicatorColor: wc.accentCobalt,
+                  indicatorWeight: 2,
+                  labelColor: wc.textPrimary,
+                  unselectedLabelColor: wc.textSecondary,
+                  labelStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                  ),
+                  unselectedLabelStyle: const TextStyle(
+                    fontFamily: 'Inter',
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w500,
+                  ),
+                  dividerColor: wc.borderSubtle,
+                  labelPadding: const EdgeInsets.only(right: 24),
+                  tabs: [
+                    Tab(
+                      text: activeEcu != null && activeEcu.dtcCount > 0
+                          ? 'Faults (${activeEcu.dtcCount})'
+                          : 'Faults',
+                    ),
+                    const Tab(text: 'Live Data'),
+                    const Tab(text: 'Actuators'),
+                    Tab(
+                      text: dirtyTelecodingCount > 0
+                          ? 'Telecoding ($dirtyTelecodingCount)'
+                          : 'Telecoding',
+                    ),
+                    const Tab(text: 'Guided'),
+                  ],
+                ),
+              ),
+
+              // Tab content directly on neutral canvas
+              Expanded(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(24, 16, 24, 20),
                   child: TabBarView(
                     children: [
                       FaultsTab(
@@ -273,10 +139,129 @@ class EcuWorkspaceScreen extends ConsumerWidget {
                     ],
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           );
         },
+      ),
+    );
+  }
+}
+
+class _EcuDropdownSelector extends StatelessWidget {
+  final List<EcuNode> ecus;
+  final EcuNode selectedEcu;
+  final Color Function(EcuNode) dotColorBuilder;
+  final ValueChanged<String> onSelected;
+
+  const _EcuDropdownSelector({
+    required this.ecus,
+    required this.selectedEcu,
+    required this.dotColorBuilder,
+    required this.onSelected,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final wc = context.workshopColors;
+    final txHex = '0x${selectedEcu.txId.toRadixString(16).toUpperCase()}';
+
+    return PopupMenuButton<String>(
+      initialValue: selectedEcu.id,
+      onSelected: onSelected,
+      color: wc.surfaceCard,
+      surfaceTintColor: Colors.transparent,
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(10),
+        side: BorderSide(color: wc.borderSubtle),
+      ),
+      offset: const Offset(0, 42),
+      itemBuilder: (context) => [
+        for (final ecu in ecus)
+          PopupMenuItem<String>(
+            value: ecu.id,
+            child: Row(
+              children: [
+                Container(
+                  width: 7,
+                  height: 7,
+                  decoration: BoxDecoration(
+                    color: dotColorBuilder(ecu),
+                    shape: BoxShape.circle,
+                  ),
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    ecu.name,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: ecu.id == selectedEcu.id
+                          ? FontWeight.w600
+                          : FontWeight.w400,
+                      color: wc.textPrimary,
+                    ),
+                    overflow: TextOverflow.ellipsis,
+                  ),
+                ),
+                const SizedBox(width: 12),
+                Text(
+                  '0x${ecu.txId.toRadixString(16).toUpperCase()}',
+                  style: monoStyle(fontSize: 11.5, color: wc.textSecondary),
+                ),
+                if (ecu.dtcCount > 0) ...[
+                  const SizedBox(width: 8),
+                  Text(
+                    '${ecu.dtcCount}',
+                    style: monoStyle(
+                      fontSize: 11.5,
+                      fontWeight: FontWeight.w600,
+                      color: dotColorBuilder(ecu),
+                    ),
+                  ),
+                ],
+              ],
+            ),
+          ),
+      ],
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+        decoration: BoxDecoration(
+          color: wc.surfaceCard,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(color: wc.borderSubtle),
+        ),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Container(
+              width: 7,
+              height: 7,
+              decoration: BoxDecoration(
+                color: dotColorBuilder(selectedEcu),
+                shape: BoxShape.circle,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Flexible(
+              child: Text(
+                '${selectedEcu.name} · $txHex',
+                style: TextStyle(
+                  fontSize: 14,
+                  fontWeight: FontWeight.w600,
+                  color: wc.textPrimary,
+                ),
+                overflow: TextOverflow.ellipsis,
+              ),
+            ),
+            const SizedBox(width: 8),
+            Icon(
+              Icons.unfold_more_rounded,
+              size: 16,
+              color: wc.textSecondary,
+            ),
+          ],
+        ),
       ),
     );
   }

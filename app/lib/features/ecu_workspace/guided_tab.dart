@@ -27,18 +27,14 @@ class _GuidedProcedure {
   final String id;
   final String title;
   final String targetEcu;
-  final String legacyTreeRef;
   final String estimatedDuration;
-  final IconData icon;
   final List<_GuidedStep> steps;
 
   const _GuidedProcedure({
     required this.id,
     required this.title,
     required this.targetEcu,
-    required this.legacyTreeRef,
     required this.estimatedDuration,
-    required this.icon,
     required this.steps,
   });
 }
@@ -48,9 +44,7 @@ const List<_GuidedProcedure> _guidedProcedures = [
     id: 'service_reset',
     title: 'Service Interval Reset',
     targetEcu: 'BSI2004 / COMBINE',
-    legacyTreeRef: 'IPSA: BSI_MAINT_RESET.s',
     estimatedDuration: '~1 min',
-    icon: Icons.build_circle_outlined,
     steps: [
       _GuidedStep(
         title: 'Verify Ignition & Battery',
@@ -79,7 +73,7 @@ const List<_GuidedProcedure> _guidedProcedures = [
         instruction:
             'Confirm instrument cluster now displays full 20,000 km interval and close diagnostic session cleanly.',
         udsCommandHex: '10 81',
-        udsNote: 'Return to Default Session — Complete',
+        udsNote: 'Return to Default Session',
       ),
     ],
   ),
@@ -87,9 +81,7 @@ const List<_GuidedProcedure> _guidedProcedures = [
     id: 'throttle_relearn',
     title: 'Throttle Body Re-learn',
     targetEcu: 'EDC16C34 / Engine',
-    legacyTreeRef: 'IPSA: INJ_THROTTLE_APP.s',
     estimatedDuration: '~2 min',
-    icon: Icons.speed_outlined,
     steps: [
       _GuidedStep(
         title: 'Check Thermal & Electrical Preconditions',
@@ -127,9 +119,7 @@ const List<_GuidedProcedure> _guidedProcedures = [
     id: 'battery_bms',
     title: 'Battery Replacement BMS Registration',
     targetEcu: 'BSI2004 / BECB',
-    legacyTreeRef: 'IPSA: BSI_BECB_INIT.s',
     estimatedDuration: '~2 min',
-    icon: Icons.battery_charging_full_rounded,
     steps: [
       _GuidedStep(
         title: 'Inspect New Battery Voltage & Type',
@@ -166,9 +156,7 @@ const List<_GuidedProcedure> _guidedProcedures = [
     id: 'dpf_regen_checklist',
     title: 'DPF Forced Regeneration Checklist',
     targetEcu: 'EDC16C34 / ADDGO3',
-    legacyTreeRef: 'IPSA: FAP_REGEN_STAT.s',
     estimatedDuration: '~15 min',
-    icon: Icons.local_fire_department_outlined,
     steps: [
       _GuidedStep(
         title: 'Safety & Environment Checks',
@@ -206,8 +194,8 @@ const List<_GuidedProcedure> _guidedProcedures = [
   ),
 ];
 
-final _selectedProcedureIdProvider =
-    StateProvider<String>((ref) => _guidedProcedures.first.id);
+/// Null shows the clean procedure list; non-null opens the step-by-step view.
+final _activeProcedureIdProvider = StateProvider<String?>((ref) => null);
 final _guidedStepIndexProvider = StateProvider<int>((ref) => 0);
 final _guidedCompletedProvider = StateProvider<bool>((ref) => false);
 
@@ -232,21 +220,116 @@ class GuidedTab extends ConsumerWidget {
         );
   }
 
+  void _cancelProcedure(
+    BuildContext context,
+    WidgetRef ref,
+    _GuidedProcedure proc,
+  ) {
+    final dpf = ref.read(dpfStatusProvider);
+    if (proc.id == 'dpf_regen_checklist' && dpf.regenActive) {
+      ref.read(dpfStatusProvider.notifier).stopRegen();
+    }
+    ref.read(_activeProcedureIdProvider.notifier).state = null;
+    ref.read(_guidedStepIndexProvider.notifier).state = 0;
+    ref.read(_guidedCompletedProvider.notifier).state = false;
+
+    ref.read(busActivityProvider.notifier).pulseTxRx();
+    ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x752',
+            payloadHex: '10 81',
+            decodedNote:
+                'Cancelled (${proc.title}) — Returned ECU to Default Session',
+          ),
+        );
+  }
+
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final wc = context.workshopColors;
-    final selectedId = ref.watch(_selectedProcedureIdProvider);
-    final stepIndex = ref.watch(_guidedStepIndexProvider);
+    final activeId = ref.watch(_activeProcedureIdProvider);
+
+    // Default state: Clean flat list of procedures
+    if (activeId == null) {
+      return Container(
+        decoration: BoxDecoration(
+          color: wc.surfaceCard,
+          borderRadius: BorderRadius.circular(10),
+          border: Border.all(color: wc.borderSubtle),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(10),
+          child: ListView.separated(
+            itemCount: _guidedProcedures.length,
+            separatorBuilder: (_, __) =>
+                Divider(height: 1, color: wc.borderSubtle),
+            itemBuilder: (context, index) {
+              final proc = _guidedProcedures[index];
+              return InkWell(
+                onTap: () {
+                  ref.read(_activeProcedureIdProvider.notifier).state = proc.id;
+                  ref.read(_guidedStepIndexProvider.notifier).state = 0;
+                  ref.read(_guidedCompletedProvider.notifier).state = false;
+                },
+                child: Padding(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 18,
+                    vertical: 15,
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              proc.title,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w500,
+                                color: wc.textPrimary,
+                              ),
+                            ),
+                            const SizedBox(height: 3),
+                            Text(
+                              '${proc.targetEcu} · ${proc.steps.length} steps · ${proc.estimatedDuration}',
+                              style: monoStyle(
+                                fontSize: 12,
+                                color: wc.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Icon(
+                        Icons.chevron_right_rounded,
+                        size: 18,
+                        color: wc.textSecondary,
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      );
+    }
+
+    // Active procedure: Calm step-by-step view
+    final proc = _guidedProcedures.firstWhere(
+      (p) => p.id == activeId,
+      orElse: () => _guidedProcedures.first,
+    );
+    final stepIndex =
+        ref.watch(_guidedStepIndexProvider).clamp(0, proc.steps.length - 1);
     final isCompleted = ref.watch(_guidedCompletedProvider);
     final voltage = ref.watch(batteryVoltageProvider).valueOrNull ?? 12.6;
     final pids = ref.watch(livePidsProvider);
     final dpf = ref.watch(dpfStatusProvider);
-
-    final proc = _guidedProcedures.firstWhere(
-      (p) => p.id == selectedId,
-      orElse: () => _guidedProcedures.first,
-    );
-    final clampedStep = stepIndex.clamp(0, proc.steps.length - 1);
 
     LivePid? findPid(String id) {
       for (final p in pids) {
@@ -257,309 +340,252 @@ class GuidedTab extends ConsumerWidget {
 
     final rpmPid = findPid('rpm');
     final coolantPid = findPid('coolant_temp');
+    final step = proc.steps[stepIndex];
+    final isLast = stepIndex == proc.steps.length - 1;
 
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        // Procedure Catalog Selector Strip
-        SizedBox(
-          height: 54,
-          child: ListView.separated(
-            scrollDirection: Axis.horizontal,
-            itemCount: _guidedProcedures.length,
-            separatorBuilder: (_, __) => const SizedBox(width: 8),
-            itemBuilder: (context, index) {
-              final item = _guidedProcedures[index];
-              final selected = item.id == proc.id;
-              return ChoiceChip(
-                avatar: Icon(
-                  item.icon,
-                  size: 16,
-                  color: selected ? wc.accentCobalt : wc.textSecondary,
-                ),
-                label: Text(item.title),
-                selected: selected,
-                onSelected: (_) {
-                  ref.read(_selectedProcedureIdProvider.notifier).state =
-                      item.id;
-                  ref.read(_guidedStepIndexProvider.notifier).state = 0;
-                  ref.read(_guidedCompletedProvider.notifier).state = false;
-                },
-              );
-            },
-          ),
-        ),
-        const SizedBox(height: 10),
-
-        // Procedure Header + Safe Abort
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: wc.surfaceCard,
-            borderRadius: BorderRadius.circular(10),
-            border: Border.all(color: wc.borderSubtle),
-          ),
-          child: Wrap(
-            spacing: 12,
-            runSpacing: 8,
-            alignment: WrapAlignment.spaceBetween,
-            crossAxisAlignment: WrapCrossAlignment.center,
-            children: [
-              Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Row(
-                    mainAxisSize: MainAxisSize.min,
+    return Container(
+      decoration: BoxDecoration(
+        color: wc.surfaceCard,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: wc.borderSubtle),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          // Header
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              children: [
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Icon(proc.icon, size: 19, color: wc.accentCobalt),
-                      const SizedBox(width: 8),
                       Text(
                         proc.title,
                         style: Theme.of(context).textTheme.titleMedium,
                       ),
+                      const SizedBox(height: 2),
+                      Text(
+                        isCompleted
+                            ? 'Completed · ${proc.targetEcu}'
+                            : 'Step ${stepIndex + 1} of ${proc.steps.length} · ${proc.targetEcu}',
+                        style: monoStyle(
+                          fontSize: 12,
+                          color: wc.textSecondary,
+                        ),
+                      ),
                     ],
                   ),
-                  const SizedBox(height: 3),
-                  Text(
-                    '${proc.targetEcu} · ${proc.legacyTreeRef} · Est. ${proc.estimatedDuration}',
-                    style: monoStyle(fontSize: 11.5, color: wc.textSecondary),
-                  ),
-                ],
-              ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  foregroundColor: wc.statusFault,
-                  side: BorderSide(
-                    color: wc.statusFault.withValues(alpha: 0.6),
-                  ),
                 ),
-                onPressed: () {
-                  if (proc.id == 'dpf_regen_checklist' && dpf.regenActive) {
-                    ref.read(dpfStatusProvider.notifier).stopRegen();
-                  }
-                  ref.read(_guidedStepIndexProvider.notifier).state = 0;
-                  ref.read(_guidedCompletedProvider.notifier).state = false;
-                  ref.read(busActivityProvider.notifier).pulseTxRx();
-                  ref.read(busLogsProvider.notifier).addFrame(
-                        BusLogFrame(
-                          timestamp: DateTime.now(),
-                          direction: 'TX',
-                          layer: 'KWP',
-                          channel: '0x752',
-                          payloadHex: '10 81',
-                          decodedNote:
-                              'Safe Abort (${proc.title}) — Returned ECU to Default Session',
-                        ),
-                      );
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    SnackBar(
-                      content: Text(
-                        'Safely aborted "${proc.title}" and restored default ECU session.',
-                      ),
-                    ),
-                  );
-                },
-                icon: const Icon(Icons.cancel_outlined, size: 17),
-                label: const Text('Abort Safely'),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-
-        // Completion Banner if finished
-        if (isCompleted) ...[
-          Container(
-            padding: const EdgeInsets.all(14),
-            decoration: BoxDecoration(
-              color: wc.statusOkBg,
-              borderRadius: BorderRadius.circular(10),
-              border: Border.all(color: wc.statusOk.withValues(alpha: 0.55)),
-            ),
-            child: Row(
-              children: [
-                Icon(Icons.check_circle_outline, size: 22, color: wc.statusOk),
-                const SizedBox(width: 10),
-                Expanded(
-                  child: Text(
-                    'Procedure "${proc.title}" completed successfully. All ECU sessions closed cleanly.',
-                    style: TextStyle(
-                      fontWeight: FontWeight.w600,
-                      color: wc.textPrimary,
-                    ),
+                TextButton(
+                  onPressed: () => _cancelProcedure(context, ref, proc),
+                  style: TextButton.styleFrom(
+                    foregroundColor: wc.textSecondary,
                   ),
-                ),
-                OutlinedButton(
-                  onPressed: () {
-                    ref.read(_guidedStepIndexProvider.notifier).state = 0;
-                    ref.read(_guidedCompletedProvider.notifier).state = false;
-                  },
-                  child: const Text('Run Again'),
+                  child: const Text('Cancel'),
                 ),
               ],
             ),
           ),
-          const SizedBox(height: 12),
-        ],
 
-        // Linear Stepper Replacing Legacy IPSA / PP2000 Popups
-        Expanded(
-          child: Container(
-            decoration: BoxDecoration(
-              color: wc.surfaceCard,
-              borderRadius: BorderRadius.circular(12),
-              border: Border.all(color: wc.borderSubtle),
+          // Thin step progress hairline
+          LinearProgressIndicator(
+            value: isCompleted ? 1.0 : (stepIndex + 1) / proc.steps.length,
+            minHeight: 2,
+            backgroundColor: wc.borderSubtle,
+            valueColor: AlwaysStoppedAnimation<Color>(
+              isCompleted ? wc.statusOk : wc.accentCobalt,
             ),
-            child: Stepper(
-              currentStep: clampedStep,
-              onStepTapped: (idx) {
-                ref.read(_guidedStepIndexProvider.notifier).state = idx;
-              },
-              controlsBuilder: (context, details) {
-                final isLast = clampedStep == proc.steps.length - 1;
-                return Padding(
-                  padding: const EdgeInsets.only(top: 12),
-                  child: Wrap(
-                    spacing: 10,
-                    runSpacing: 8,
-                    children: [
-                      FilledButton.icon(
-                        onPressed: () {
-                          final step = proc.steps[clampedStep];
-                          _logStepCommand(ref, proc, step);
-                          if (proc.id == 'dpf_regen_checklist' &&
-                              clampedStep == 2 &&
-                              !dpf.regenActive) {
-                            ref
-                                .read(dpfStatusProvider.notifier)
-                                .startForcedRegen();
-                          }
-                          if (isLast) {
-                            if (proc.id == 'dpf_regen_checklist' &&
-                                dpf.regenActive) {
-                              ref.read(dpfStatusProvider.notifier).stopRegen();
-                            }
-                            ref.read(_guidedCompletedProvider.notifier).state =
-                                true;
-                          } else {
-                            ref.read(_guidedStepIndexProvider.notifier).state =
-                                clampedStep + 1;
-                          }
-                        },
-                        icon: Icon(
-                          isLast
-                              ? Icons.check_rounded
-                              : Icons.play_arrow_rounded,
-                          size: 18,
+          ),
+
+          // Body
+          Expanded(
+            child: SingleChildScrollView(
+              padding: const EdgeInsets.all(24),
+              child: isCompleted
+                  ? Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          children: [
+                            Container(
+                              width: 7,
+                              height: 7,
+                              decoration: BoxDecoration(
+                                color: wc.statusOk,
+                                shape: BoxShape.circle,
+                              ),
+                            ),
+                            const SizedBox(width: 10),
+                            Text(
+                              'Procedure complete',
+                              style: Theme.of(context).textTheme.titleMedium,
+                            ),
+                          ],
                         ),
-                        label: Text(
-                          isLast ? 'Finish Procedure' : 'Execute & Continue',
+                        const SizedBox(height: 8),
+                        Text(
+                          '${proc.title} finished cleanly and returned the ECU to its default diagnostic session.',
+                          style: TextStyle(
+                            fontSize: 14,
+                            color: wc.textSecondary,
+                            height: 1.5,
+                          ),
                         ),
-                      ),
-                      if (clampedStep > 0)
-                        OutlinedButton(
-                          onPressed: () {
-                            ref.read(_guidedStepIndexProvider.notifier).state =
-                                clampedStep - 1;
-                          },
-                          child: const Text('Previous Step'),
-                        ),
-                    ],
-                  ),
-                );
-              },
-              steps: [
-                for (int i = 0; i < proc.steps.length; i++)
-                  Step(
-                    isActive: i == clampedStep,
-                    state: isCompleted || i < clampedStep
-                        ? StepState.complete
-                        : (i == clampedStep
-                            ? StepState.editing
-                            : StepState.indexed),
-                    title: Text(
-                      proc.steps[i].title,
-                      style: const TextStyle(fontWeight: FontWeight.w600),
-                    ),
-                    subtitle: Text(
-                      'UDS/KWP: ${proc.steps[i].udsCommandHex} · ${proc.steps[i].udsNote}',
-                      style: monoStyle(fontSize: 11, color: wc.textSecondary),
-                    ),
-                    content: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      ],
+                    )
+                  : Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          proc.steps[i].instruction,
-                          style: Theme.of(context).textTheme.bodyMedium,
+                          step.title,
+                          style: Theme.of(context).textTheme.titleMedium,
                         ),
-                        if (proc.steps[i].showLivePidChecks) ...[
-                          const SizedBox(height: 10),
-                          Container(
-                            padding: const EdgeInsets.all(10),
-                            decoration: BoxDecoration(
-                              color: wc.surfaceInset,
-                              borderRadius: BorderRadius.circular(8),
-                              border: Border.all(color: wc.borderSubtle),
+                        const SizedBox(height: 10),
+                        ConstrainedBox(
+                          constraints: const BoxConstraints(maxWidth: 640),
+                          child: Text(
+                            step.instruction,
+                            style: TextStyle(
+                              fontSize: 14,
+                              color: wc.textPrimary,
+                              height: 1.55,
                             ),
-                            child: Wrap(
-                              spacing: 16,
-                              runSpacing: 8,
-                              children: [
-                                _LivePidMiniTile(
-                                  label: 'Battery +BAT',
-                                  value: '${voltage.toStringAsFixed(2)} V',
-                                  ok: voltage >= 12.0,
+                          ),
+                        ),
+                        const SizedBox(height: 18),
+                        Text(
+                          '${step.udsCommandHex} · ${step.udsNote}',
+                          style: monoStyle(
+                            fontSize: 12,
+                            color: wc.textSecondary,
+                          ),
+                        ),
+                        if (step.showLivePidChecks) ...[
+                          const SizedBox(height: 18),
+                          Divider(height: 1, color: wc.borderSubtle),
+                          const SizedBox(height: 14),
+                          Wrap(
+                            spacing: 24,
+                            runSpacing: 8,
+                            children: [
+                              _QuietTelemetryItem(
+                                label: 'Battery',
+                                value: '${voltage.toStringAsFixed(1)} V',
+                                ok: voltage >= 12.0,
+                              ),
+                              if (coolantPid != null)
+                                _QuietTelemetryItem(
+                                  label: 'Coolant',
+                                  value:
+                                      '${coolantPid.value.toStringAsFixed(0)} ${coolantPid.unit}',
+                                  ok: coolantPid.value >= 65.0,
                                 ),
-                                if (coolantPid != null)
-                                  _LivePidMiniTile(
-                                    label: 'Coolant Temp',
-                                    value:
-                                        '${coolantPid.value.toStringAsFixed(1)} ${coolantPid.unit}',
-                                    ok: coolantPid.value >= 65.0,
-                                  ),
-                                if (rpmPid != null)
-                                  _LivePidMiniTile(
-                                    label: 'Engine Speed',
-                                    value:
-                                        '${rpmPid.value.toStringAsFixed(0)} ${rpmPid.unit}',
-                                    ok: true,
-                                  ),
-                                if (proc.id == 'dpf_regen_checklist') ...[
-                                  _LivePidMiniTile(
-                                    label: 'DPF Soot',
-                                    value:
-                                        '${dpf.sootMassGrams.toStringAsFixed(1)} g',
-                                    ok: dpf.sootMassGrams < 35.0,
-                                  ),
-                                  _LivePidMiniTile(
-                                    label: 'Exhaust Temp',
-                                    value:
-                                        '${dpf.exhaustTempC.toStringAsFixed(0)} °C',
-                                    ok: true,
-                                  ),
-                                ],
+                              if (rpmPid != null)
+                                _QuietTelemetryItem(
+                                  label: 'Engine',
+                                  value:
+                                      '${rpmPid.value.toStringAsFixed(0)} ${rpmPid.unit}',
+                                  ok: true,
+                                ),
+                              if (proc.id == 'dpf_regen_checklist') ...[
+                                _QuietTelemetryItem(
+                                  label: 'Soot',
+                                  value:
+                                      '${dpf.sootMassGrams.toStringAsFixed(1)} g',
+                                  ok: dpf.sootMassGrams < 35.0,
+                                ),
+                                _QuietTelemetryItem(
+                                  label: 'Exhaust',
+                                  value:
+                                      '${dpf.exhaustTempC.toStringAsFixed(0)} °C',
+                                  ok: true,
+                                ),
                               ],
-                            ),
+                            ],
                           ),
                         ],
                       ],
                     ),
+            ),
+          ),
+
+          // Footer controls: Back / Next / Cancel
+          Divider(height: 1, color: wc.borderSubtle),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 14),
+            child: Row(
+              children: [
+                if (!isCompleted && stepIndex > 0)
+                  OutlinedButton(
+                    onPressed: () {
+                      ref.read(_guidedStepIndexProvider.notifier).state =
+                          stepIndex - 1;
+                    },
+                    style: OutlinedButton.styleFrom(
+                      side: BorderSide(color: wc.borderSubtle),
+                    ),
+                    child: const Text('Back'),
                   ),
+                const Spacer(),
+                if (isCompleted)
+                  FilledButton(
+                    onPressed: () {
+                      ref.read(_activeProcedureIdProvider.notifier).state =
+                          null;
+                      ref.read(_guidedStepIndexProvider.notifier).state = 0;
+                      ref.read(_guidedCompletedProvider.notifier).state = false;
+                    },
+                    child: const Text('Done'),
+                  )
+                else ...[
+                  TextButton(
+                    onPressed: () => _cancelProcedure(context, ref, proc),
+                    style: TextButton.styleFrom(
+                      foregroundColor: wc.textSecondary,
+                    ),
+                    child: const Text('Cancel'),
+                  ),
+                  const SizedBox(width: 10),
+                  FilledButton(
+                    onPressed: () {
+                      _logStepCommand(ref, proc, step);
+                      if (proc.id == 'dpf_regen_checklist' &&
+                          stepIndex == 2 &&
+                          !dpf.regenActive) {
+                        ref.read(dpfStatusProvider.notifier).startForcedRegen();
+                      }
+                      if (isLast) {
+                        if (proc.id == 'dpf_regen_checklist' &&
+                            dpf.regenActive) {
+                          ref.read(dpfStatusProvider.notifier).stopRegen();
+                        }
+                        ref.read(_guidedCompletedProvider.notifier).state =
+                            true;
+                      } else {
+                        ref.read(_guidedStepIndexProvider.notifier).state =
+                            stepIndex + 1;
+                      }
+                    },
+                    child: Text(isLast ? 'Finish' : 'Next'),
+                  ),
+                ],
               ],
             ),
           ),
-        ),
-      ],
+        ],
+      ),
     );
   }
 }
 
-class _LivePidMiniTile extends StatelessWidget {
+class _QuietTelemetryItem extends StatelessWidget {
   final String label;
   final String value;
   final bool ok;
 
-  const _LivePidMiniTile({
+  const _QuietTelemetryItem({
     required this.label,
     required this.value,
     required this.ok,
@@ -568,25 +594,27 @@ class _LivePidMiniTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final wc = context.workshopColors;
-    final color = ok ? wc.statusOk : wc.statusWarn;
     return Row(
       mainAxisSize: MainAxisSize.min,
       children: [
-        Icon(
-          ok ? Icons.check_circle_outline : Icons.warning_amber_rounded,
-          size: 14,
-          color: color,
+        Container(
+          width: 7,
+          height: 7,
+          decoration: BoxDecoration(
+            color: ok ? wc.statusOk : wc.statusWarn,
+            shape: BoxShape.circle,
+          ),
         ),
-        const SizedBox(width: 5),
+        const SizedBox(width: 8),
         Text(
-          '$label: ',
-          style: TextStyle(fontSize: 12, color: wc.textSecondary),
+          '$label ',
+          style: TextStyle(fontSize: 12.5, color: wc.textSecondary),
         ),
         Text(
           value,
           style: monoStyle(
-            fontSize: 12,
-            fontWeight: FontWeight.w700,
+            fontSize: 12.5,
+            fontWeight: FontWeight.w600,
             color: wc.textPrimary,
           ),
         ),

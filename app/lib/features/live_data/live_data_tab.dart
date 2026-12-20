@@ -19,23 +19,15 @@ class LiveDataTab extends ConsumerWidget {
 class _PidStats {
   double min;
   double max;
-  double sum;
-  int count;
 
   _PidStats(double initial)
       : min = initial,
-        max = initial,
-        sum = initial,
-        count = 1;
+        max = initial;
 
   void add(double v) {
     if (v < min) min = v;
     if (v > max) max = v;
-    sum += v;
-    count++;
   }
-
-  double get avg => count == 0 ? 0 : sum / count;
 }
 
 enum _PidFilterMode { all, pinned, warnings }
@@ -54,8 +46,7 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
 
   String _query = '';
   _PidFilterMode _filterMode = _PidFilterMode.all;
-  String? _ecuFilter; // null = All ECUs
-  bool _showRawHex = false;
+  String? _ecuFilter;
 
   @override
   void initState() {
@@ -90,7 +81,7 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
     if (!pid.pinned && currentPinnedCount >= 8) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
-          content: Text('Maximum 8 oscilloscope channels pinned. Unpin one first.'),
+          content: Text('Maximum 8 oscilloscope channels pinned.'),
           duration: Duration(seconds: 2),
         ),
       );
@@ -101,15 +92,13 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
+    final c = context.workshopColors;
     final pids = ref.watch(livePidsProvider);
     final pinnedPids =
         pids.where((p) => p.pinned).take(8).toList(growable: false);
 
-    // Keep ring buffer channels synced with pinned PIDs.
     _ringBuffer.syncChannels(pinnedPids);
 
-    // Ensure the 10 Hz simulated live telemetry stream is active & feed ring buffer directly.
     ref.watch(liveSampleStreamProvider);
     ref.listen<AsyncValue<LiveSample>>(liveSampleStreamProvider, (_, next) {
       final sample = next.valueOrNull;
@@ -125,20 +114,19 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
       }
     });
 
-    // Map pinned PID IDs to their oscilloscope color index.
     final pinnedColorIndex = <String, int>{};
     for (int i = 0; i < pinnedPids.length; i++) {
       pinnedColorIndex[pinnedPids[i].id] = i;
     }
 
-    // Collect distinct ECU IDs for quick filter chips.
     final ecuIds = <String>{for (final p in pids) p.ecuId}.toList()..sort();
 
-    // Filter PIDs
     final q = _query.trim().toLowerCase();
     final filteredPids = pids.where((p) {
       if (_filterMode == _PidFilterMode.pinned && !p.pinned) return false;
-      if (_filterMode == _PidFilterMode.warnings && !_isWarning(p)) return false;
+      if (_filterMode == _PidFilterMode.warnings && !_isOutOfRange(p)) {
+        return false;
+      }
       if (_ecuFilter != null && p.ecuId != _ecuFilter) return false;
       if (q.isNotEmpty) {
         final hay = '${p.name} ${p.didHex} ${p.ecuId} ${p.unit}'.toLowerCase();
@@ -147,18 +135,18 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
       return true;
     }).toList(growable: false);
 
-    final warnCount = pids.where(_isWarning).length;
+    final warnCount = pids.where(_isOutOfRange).length;
 
     return LayoutBuilder(
       builder: (context, constraints) {
-        final isCompact = constraints.maxWidth < 680;
-        final plotHeight = isCompact ? 190.0 : 245.0;
+        final isCompact = constraints.maxWidth < 640;
+        final plotHeight = isCompact ? 180.0 : 220.0;
 
         return CustomScrollView(
           slivers: [
-            // Top Oscilloscope Panel
+            // Oscilloscope
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 14, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
               sliver: SliverToBoxAdapter(
                 child: OscilloscopeWidget(
                   channels: pinnedPids,
@@ -169,133 +157,122 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
               ),
             ),
 
-            // Search & Filter Toolbar
+            // Minimal Search & Filter Bar
             SliverPadding(
-              padding: const EdgeInsets.fromLTRB(16, 2, 16, 10),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 10),
               sliver: SliverToBoxAdapter(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                child: Wrap(
+                  spacing: 12,
+                  runSpacing: 8,
+                  crossAxisAlignment: WrapCrossAlignment.center,
                   children: [
+                    SizedBox(
+                      width: isCompact ? constraints.maxWidth - 32 : 260,
+                      height: 34,
+                      child: TextField(
+                        controller: _searchController,
+                        onChanged: (v) => setState(() => _query = v),
+                        style: TextStyle(fontSize: 13, color: c.textPrimary),
+                        decoration: InputDecoration(
+                          hintText: 'Filter PIDs...',
+                          hintStyle: TextStyle(
+                            fontSize: 12.5,
+                            color: c.textSecondary,
+                          ),
+                          prefixIcon: Icon(
+                            Icons.search_rounded,
+                            size: 16,
+                            color: c.textSecondary,
+                          ),
+                          prefixIconConstraints: const BoxConstraints(
+                            minWidth: 34,
+                            minHeight: 34,
+                          ),
+                          suffixIcon: _query.isNotEmpty
+                              ? IconButton(
+                                  icon: const Icon(Icons.close_rounded, size: 15),
+                                  padding: EdgeInsets.zero,
+                                  onPressed: () {
+                                    _searchController.clear();
+                                    setState(() => _query = '');
+                                  },
+                                )
+                              : null,
+                          contentPadding: const EdgeInsets.symmetric(
+                            horizontal: 10,
+                            vertical: 0,
+                          ),
+                        ),
+                      ),
+                    ),
                     Row(
+                      mainAxisSize: MainAxisSize.min,
                       children: [
-                        Expanded(
-                          child: TextField(
-                            controller: _searchController,
-                            onChanged: (v) => setState(() => _query = v),
-                            decoration: InputDecoration(
-                              hintText: 'Search ${pids.length} PIDs by name, DID, or ECU...',
-                              prefixIcon: Icon(
-                                Icons.search_rounded,
-                                size: 20,
-                                color: colors.textSecondary,
-                              ),
-                              suffixIcon: _query.isNotEmpty
-                                  ? IconButton(
-                                      icon: const Icon(Icons.close_rounded, size: 18),
-                                      onPressed: () {
-                                        _searchController.clear();
-                                        setState(() => _query = '');
-                                      },
-                                    )
-                                  : null,
-                              isDense: true,
-                            ),
+                        _FilterLink(
+                          label: 'All (${pids.length})',
+                          selected: _filterMode == _PidFilterMode.all,
+                          onTap: () =>
+                              setState(() => _filterMode = _PidFilterMode.all),
+                        ),
+                        const SizedBox(width: 4),
+                        _FilterLink(
+                          label: 'Pinned (${pinnedPids.length})',
+                          selected: _filterMode == _PidFilterMode.pinned,
+                          onTap: () => setState(
+                            () => _filterMode = _PidFilterMode.pinned,
                           ),
                         ),
-                        const SizedBox(width: 8),
-                        Tooltip(
-                          message: 'Toggle Raw Hex Bytes',
-                          child: FilterChip(
-                            selected: _showRawHex,
-                            onSelected: (v) => setState(() => _showRawHex = v),
-                            avatar: Icon(
-                              Icons.memory_rounded,
-                              size: 16,
-                              color: _showRawHex
-                                  ? colors.accentCobalt
-                                  : colors.textSecondary,
-                            ),
-                            label: const Text('Raw Hex'),
-                          ),
-                        ),
-                        const SizedBox(width: 6),
-                        Tooltip(
-                          message: 'Reset Min / Avg / Max Statistics',
-                          child: OutlinedButton.icon(
-                            style: OutlinedButton.styleFrom(
-                              minimumSize: const Size(44, 40),
-                              padding: const EdgeInsets.symmetric(horizontal: 10),
-                            ),
-                            onPressed: () => _resetStats(pids),
-                            icon: const Icon(Icons.restart_alt_rounded, size: 17),
-                            label: isCompact
-                                ? const SizedBox.shrink()
-                                : const Text('Reset Stats'),
+                        const SizedBox(width: 4),
+                        _FilterLink(
+                          label: 'Warnings ($warnCount)',
+                          selected: _filterMode == _PidFilterMode.warnings,
+                          accentColor: warnCount > 0 ? c.statusWarn : null,
+                          onTap: () => setState(
+                            () => _filterMode = _PidFilterMode.warnings,
                           ),
                         ),
                       ],
                     ),
-                    const SizedBox(height: 8),
-                    SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      child: Row(
-                        children: [
-                          ChoiceChip(
-                            label: Text('All (${pids.length})'),
-                            selected: _filterMode == _PidFilterMode.all,
-                            onSelected: (_) =>
-                                setState(() => _filterMode = _PidFilterMode.all),
+                    if (ecuIds.length > 1)
+                      DropdownButtonHideUnderline(
+                        child: DropdownButton<String?>(
+                          value: _ecuFilter,
+                          isDense: true,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: c.textSecondary,
                           ),
-                          const SizedBox(width: 6),
-                          ChoiceChip(
-                            label: Text('Pinned (${pinnedPids.length}/8)'),
-                            selected: _filterMode == _PidFilterMode.pinned,
-                            onSelected: (_) => setState(
-                              () => _filterMode = _PidFilterMode.pinned,
+                          dropdownColor: c.surfaceCard,
+                          items: [
+                            const DropdownMenuItem<String?>(
+                              value: null,
+                              child: Text('All ECUs'),
                             ),
-                          ),
-                          const SizedBox(width: 6),
-                          ChoiceChip(
-                            label: Text('Warnings ($warnCount)'),
-                            selected: _filterMode == _PidFilterMode.warnings,
-                            selectedColor: colors.statusWarnBg,
-                            onSelected: (_) => setState(
-                              () => _filterMode = _PidFilterMode.warnings,
-                            ),
-                          ),
-                          if (ecuIds.length > 1) ...[
-                            Container(
-                              height: 20,
-                              width: 1,
-                              margin: const EdgeInsets.symmetric(horizontal: 10),
-                              color: colors.borderSubtle,
-                            ),
-                            ChoiceChip(
-                              label: const Text('All ECUs'),
-                              selected: _ecuFilter == null,
-                              onSelected: (_) => setState(() => _ecuFilter = null),
-                            ),
-                            for (final ecuId in ecuIds) ...[
-                              const SizedBox(width: 6),
-                              ChoiceChip(
-                                label: Text(ecuId),
-                                selected: _ecuFilter == ecuId,
-                                onSelected: (_) => setState(
-                                  () => _ecuFilter =
-                                      _ecuFilter == ecuId ? null : ecuId,
-                                ),
+                            for (final ecuId in ecuIds)
+                              DropdownMenuItem<String?>(
+                                value: ecuId,
+                                child: Text(ecuId),
                               ),
-                            ],
                           ],
-                        ],
+                          onChanged: (v) => setState(() => _ecuFilter = v),
+                        ),
                       ),
+                    TextButton(
+                      style: TextButton.styleFrom(
+                        visualDensity: VisualDensity.compact,
+                        padding: const EdgeInsets.symmetric(horizontal: 8),
+                        foregroundColor: c.textSecondary,
+                        textStyle: const TextStyle(fontSize: 12),
+                      ),
+                      onPressed: () => _resetStats(pids),
+                      child: const Text('Reset min/max'),
                     ),
                   ],
                 ),
               ),
             ),
 
-            // PID Cards Grid
+            // Compact PID Table
             if (filteredPids.isEmpty)
               SliverFillRemaining(
                 hasScrollBody: false,
@@ -303,8 +280,8 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
                   child: Padding(
                     padding: const EdgeInsets.all(24),
                     child: Text(
-                      'No PIDs match the current search or filter.',
-                      style: TextStyle(color: colors.textSecondary),
+                      'No PIDs match the current filter.',
+                      style: TextStyle(color: c.textSecondary, fontSize: 13),
                     ),
                   ),
                 ),
@@ -312,29 +289,72 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
             else
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
-                sliver: SliverGrid(
-                  gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                    maxCrossAxisExtent: isCompact ? 340 : 310,
-                    mainAxisExtent: _showRawHex ? 164 : 146,
-                    crossAxisSpacing: 10,
-                    mainAxisSpacing: 10,
-                  ),
-                  delegate: SliverChildBuilderDelegate(
-                    (context, index) {
-                      final pid = filteredPids[index];
-                      final stats = _stats[pid.id] ?? _PidStats(pid.value);
-                      final colorIdx = pinnedColorIndex[pid.id];
-                      return _PidCard(
-                        pid: pid,
-                        stats: stats,
-                        channelColor: colorIdx != null
-                            ? OscilloscopeWidget.colorForIndex(colorIdx)
-                            : null,
-                        showRawHex: _showRawHex,
-                        onTogglePin: () => _togglePin(pid, pinnedPids.length),
-                      );
-                    },
-                    childCount: filteredPids.length,
+                sliver: SliverToBoxAdapter(
+                  child: Container(
+                    decoration: BoxDecoration(
+                      color: c.surfaceCard,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(color: c.borderSubtle),
+                    ),
+                    child: Column(
+                      children: [
+                        // Table header
+                        Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 12,
+                            vertical: 8,
+                          ),
+                          child: Row(
+                            children: [
+                              const SizedBox(width: 28),
+                              Expanded(
+                                child: Text(
+                                  'PARAMETER',
+                                  style: _colHeaderStyle(c),
+                                ),
+                              ),
+                              SizedBox(
+                                width: isCompact ? 104 : 130,
+                                child: Text(
+                                  'VALUE',
+                                  textAlign: TextAlign.right,
+                                  style: _colHeaderStyle(c),
+                                ),
+                              ),
+                              if (!isCompact)
+                                SizedBox(
+                                  width: 120,
+                                  child: Text(
+                                    'MIN / MAX',
+                                    textAlign: TextAlign.right,
+                                    style: _colHeaderStyle(c),
+                                  ),
+                                ),
+                            ],
+                          ),
+                        ),
+                        Divider(height: 1, color: c.borderSubtle),
+                        for (int i = 0; i < filteredPids.length; i++) ...[
+                          if (i > 0) Divider(height: 1, color: c.borderSubtle),
+                          _PidRow(
+                            pid: filteredPids[i],
+                            stats: _stats[filteredPids[i].id] ??
+                                _PidStats(filteredPids[i].value),
+                            channelColor:
+                                pinnedColorIndex[filteredPids[i].id] != null
+                                    ? OscilloscopeWidget.colorForIndex(
+                                        pinnedColorIndex[filteredPids[i].id]!,
+                                      )
+                                    : null,
+                            isCompact: isCompact,
+                            onTogglePin: () => _togglePin(
+                              filteredPids[i],
+                              pinnedPids.length,
+                            ),
+                          ),
+                        ],
+                      ],
+                    ),
                   ),
                 ),
               ),
@@ -344,238 +364,189 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
     );
   }
 
-  static bool _isWarning(LivePid pid) {
+  static TextStyle _colHeaderStyle(WorkshopColors c) => TextStyle(
+        fontSize: 10.5,
+        fontWeight: FontWeight.w600,
+        letterSpacing: 0.5,
+        color: c.textSecondary,
+      );
+
+  static bool _isOutOfRange(LivePid pid) {
     if (pid.warnHigh != null && pid.value >= pid.warnHigh!) return true;
     if (pid.warnLow != null && pid.value <= pid.warnLow!) return true;
     return false;
   }
 }
 
-class _PidCard extends StatelessWidget {
+class _FilterLink extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final Color? accentColor;
+  final VoidCallback onTap;
+
+  const _FilterLink({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+    this.accentColor,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(5),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
+        decoration: BoxDecoration(
+          color: selected ? c.surfaceElevated : Colors.transparent,
+          borderRadius: BorderRadius.circular(5),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            fontSize: 12,
+            fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+            color: selected
+                ? (accentColor ?? c.textPrimary)
+                : (accentColor ?? c.textSecondary),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _PidRow extends StatelessWidget {
   final LivePid pid;
   final _PidStats stats;
   final Color? channelColor;
-  final bool showRawHex;
+  final bool isCompact;
   final VoidCallback onTogglePin;
 
-  const _PidCard({
+  const _PidRow({
     required this.pid,
     required this.stats,
     required this.channelColor,
-    required this.showRawHex,
+    required this.isCompact,
     required this.onTogglePin,
   });
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
+    final c = context.workshopColors;
     final isHigh = pid.warnHigh != null && pid.value >= pid.warnHigh!;
     final isLow = pid.warnLow != null && pid.value <= pid.warnLow!;
     final isWarn = isHigh || isLow;
 
-    final span = (pid.maxValue - pid.minValue).abs() < 1e-6
-        ? 1.0
-        : (pid.maxValue - pid.minValue);
-    final progress = ((pid.value - pid.minValue) / span).clamp(0.0, 1.0);
+    final valueColor = isHigh
+        ? c.statusFault
+        : (isLow ? c.statusWarn : c.textPrimary);
 
-    final accentColor = isWarn
-        ? colors.statusFault
-        : (channelColor ?? colors.accentCobalt);
-    final borderColor = isWarn
-        ? colors.statusFault.withValues(alpha: 0.75)
-        : (channelColor != null
-            ? channelColor!.withValues(alpha: 0.55)
-            : colors.borderSubtle);
-
-    return Container(
-      padding: const EdgeInsets.all(12),
-      decoration: BoxDecoration(
-        color: isWarn
-            ? colors.statusFaultBg.withValues(alpha: 0.45)
-            : colors.surfaceCard,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(color: borderColor, width: isWarn ? 1.5 : 1.0),
-      ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // Header row: Name + Pin toggle
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              if (channelColor != null)
-                Container(
-                  width: 8,
-                  height: 8,
-                  margin: const EdgeInsets.only(top: 5, right: 6),
-                  decoration: BoxDecoration(
-                    color: channelColor,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-              Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      pid.name,
-                      maxLines: 1,
-                      overflow: TextOverflow.ellipsis,
-                      style: Theme.of(context).textTheme.bodyMedium?.copyWith(
-                            fontWeight: FontWeight.w600,
-                            fontSize: 13,
-                          ),
-                    ),
-                    const SizedBox(height: 2),
-                    Text(
-                      '${pid.ecuId} · ${pid.didHex}',
-                      style: monoStyle(
-                        fontSize: 10.5,
-                        color: colors.textSecondary,
+    return InkWell(
+      onTap: onTogglePin,
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
+        child: Row(
+          children: [
+            // Small color pin toggle
+            Tooltip(
+              message: pid.pinned ? 'Unpin from graph' : 'Pin to graph',
+              child: SizedBox(
+                width: 28,
+                child: Align(
+                  alignment: Alignment.centerLeft,
+                  child: Container(
+                    width: 10,
+                    height: 10,
+                    decoration: BoxDecoration(
+                      color: channelColor ?? Colors.transparent,
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: channelColor ?? c.borderActive,
+                        width: 1.5,
                       ),
                     ),
+                  ),
+                ),
+              ),
+            ),
+
+            // PID Name + subtle ECU/DID
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    pid.name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w500,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    isCompact
+                        ? '${pid.ecuId} · ${_formatCompact(stats.min)} / ${_formatCompact(stats.max)}'
+                        : '${pid.ecuId} · ${pid.didHex}',
+                    style: monoStyle(
+                      fontSize: 10.5,
+                      color: c.textSecondary,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // Live monospace Value + Unit
+            SizedBox(
+              width: isCompact ? 104 : 130,
+              child: Text.rich(
+                TextSpan(
+                  children: [
+                    TextSpan(
+                      text: _formatValue(pid.value),
+                      style: monoStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w600,
+                        color: valueColor,
+                      ),
+                    ),
+                    if (pid.unit.isNotEmpty)
+                      TextSpan(
+                        text: ' ${pid.unit}',
+                        style: TextStyle(
+                          fontSize: 11.5,
+                          color: isWarn ? valueColor : c.textSecondary,
+                        ),
+                      ),
                   ],
                 ),
+                textAlign: TextAlign.right,
+                maxLines: 1,
+                overflow: TextOverflow.ellipsis,
               ),
-              if (isWarn)
-                Container(
-                  margin: const EdgeInsets.only(right: 4),
-                  padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                  decoration: BoxDecoration(
-                    color: colors.statusFaultBg,
-                    borderRadius: BorderRadius.circular(4),
-                    border: Border.all(color: colors.statusFault),
-                  ),
-                  child: Text(
-                    isHigh ? 'HIGH' : 'LOW',
-                    style: TextStyle(
-                      fontSize: 10,
-                      fontWeight: FontWeight.w700,
-                      color: colors.statusFault,
-                    ),
-                  ),
-                ),
-              Tooltip(
-                message: pid.pinned
-                    ? 'Unpin from Oscilloscope'
-                    : 'Pin to Oscilloscope',
-                child: InkWell(
-                  onTap: onTogglePin,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.all(5),
-                    decoration: BoxDecoration(
-                      color: pid.pinned
-                          ? (channelColor ?? colors.accentCobalt)
-                              .withValues(alpha: 0.16)
-                          : colors.surfaceElevated,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: pid.pinned
-                            ? (channelColor ?? colors.accentCobalt)
-                                .withValues(alpha: 0.6)
-                            : colors.borderSubtle,
-                      ),
-                    ),
-                    child: Icon(
-                      pid.pinned
-                          ? Icons.push_pin_rounded
-                          : Icons.push_pin_outlined,
-                      size: 16,
-                      color: pid.pinned
-                          ? (channelColor ?? colors.accentCobalt)
-                          : colors.textSecondary,
-                    ),
-                  ),
-                ),
-              ),
-            ],
-          ),
+            ),
 
-          const Spacer(),
-
-          // Live Tabular Value + Unit
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.baseline,
-            textBaseline: TextBaseline.alphabetic,
-            children: [
-              Text(
-                _formatValue(pid.value),
-                style: monoStyle(
-                  fontSize: 22,
-                  fontWeight: FontWeight.w700,
-                  color: isWarn ? colors.statusFault : colors.textPrimary,
-                ),
-              ),
-              const SizedBox(width: 5),
-              Text(
-                pid.unit,
-                style: TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.w500,
-                  color: colors.textSecondary,
-                ),
-              ),
-              const Spacer(),
-              if (pid.warnHigh != null || pid.warnLow != null)
-                Text(
-                  _thresholdLabel(pid),
+            // Muted min / max
+            if (!isCompact)
+              SizedBox(
+                width: 120,
+                child: Text(
+                  '${_formatCompact(stats.min)} / ${_formatCompact(stats.max)}',
+                  textAlign: TextAlign.right,
                   style: monoStyle(
-                    fontSize: 10,
-                    color: isWarn ? colors.statusFault : colors.textSecondary,
+                    fontSize: 11.5,
+                    color: c.textSecondary,
                   ),
                 ),
-            ],
-          ),
-
-          const SizedBox(height: 6),
-
-          // Normal Range Bar
-          ClipRRect(
-            borderRadius: BorderRadius.circular(3),
-            child: LinearProgressIndicator(
-              value: progress,
-              minHeight: 5,
-              backgroundColor: colors.surfaceInset,
-              valueColor: AlwaysStoppedAnimation<Color>(accentColor),
-            ),
-          ),
-
-          const SizedBox(height: 7),
-
-          // Min / Avg / Max Row
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [
-              _StatTiny(
-                label: 'MIN',
-                value: _formatCompact(stats.min),
-                color: colors.textSecondary,
               ),
-              _StatTiny(
-                label: 'AVG',
-                value: _formatCompact(stats.avg),
-                color: colors.textPrimary,
-              ),
-              _StatTiny(
-                label: 'MAX',
-                value: _formatCompact(stats.max),
-                color: colors.textSecondary,
-              ),
-            ],
-          ),
-
-          if (showRawHex) ...[
-            const SizedBox(height: 5),
-            Text(
-              'RAW: ${pid.rawHex}',
-              style: monoStyle(
-                fontSize: 10.5,
-                color: colors.statusBus,
-              ),
-            ),
           ],
-        ],
+        ),
       ),
     );
   }
@@ -592,53 +563,5 @@ class _PidCard extends StatelessWidget {
     if (abs >= 100) return v.toStringAsFixed(0);
     if (abs >= 10) return v.toStringAsFixed(1);
     return v.toStringAsFixed(2);
-  }
-
-  static String _thresholdLabel(LivePid p) {
-    if (p.warnLow != null && p.warnHigh != null) {
-      return '${_formatCompact(p.warnLow!)}–${_formatCompact(p.warnHigh!)}';
-    }
-    if (p.warnHigh != null) return '≤${_formatCompact(p.warnHigh!)}';
-    if (p.warnLow != null) return '≥${_formatCompact(p.warnLow!)}';
-    return '';
-  }
-}
-
-class _StatTiny extends StatelessWidget {
-  final String label;
-  final String value;
-  final Color color;
-
-  const _StatTiny({
-    required this.label,
-    required this.value,
-    required this.color,
-  });
-
-  @override
-  Widget build(BuildContext context) {
-    final colors = context.workshopColors;
-    return Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        Text(
-          '$label ',
-          style: TextStyle(
-            fontSize: 9.5,
-            fontWeight: FontWeight.w600,
-            color: colors.textSecondary,
-            letterSpacing: 0.3,
-          ),
-        ),
-        Text(
-          value,
-          style: monoStyle(
-            fontSize: 11,
-            fontWeight: FontWeight.w600,
-            color: color,
-          ),
-        ),
-      ],
-    );
   }
 }

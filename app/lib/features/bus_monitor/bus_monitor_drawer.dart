@@ -6,10 +6,10 @@ import '../../models/diagnostic_models.dart';
 import '../../state/diagnostic_state.dart';
 import '../../theme/workshop_theme.dart';
 
-/// Power-User Bus Monitor bottom drawer / modal sheet with 3 specialized tabs:
-/// 1. CAN / K-Line Sniffer
-/// 2. Raw UDS / KWP Console
-/// 3. Adapter Log (AT / STPX / SUPER.PC / ACTIA)
+/// Minimal IDE-style Bus Monitor drawer with 3 tabs:
+/// 1. Sniffer
+/// 2. Console (Raw UDS / KWP)
+/// 3. Adapter
 class BusMonitorDrawer extends ConsumerWidget {
   final VoidCallback? onClose;
 
@@ -38,8 +38,8 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
   // Sniffer state
   bool _snifferPaused = false;
   List<BusLogFrame> _pausedSnapshot = const [];
-  String _dirFilter = 'ALL'; // ALL, TX, RX
-  String _layerFilter = 'ALL'; // ALL, CAN, KLINE, UDS, KWP, AT, ACTIA
+  String _dirFilter = 'ALL';
+  String _layerFilter = 'ALL';
 
   // Console state
   final TextEditingController _hexController =
@@ -47,14 +47,13 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
   String _selectedTargetId = 'BSI2004';
   bool _sending = false;
 
-  static const List<({String label, String hex, String hint})> _presetCommands =
-      [
-    (label: 'Read VIN (UDS)', hex: '22 F1 90', hint: 'ReadDataByIdentifier VIN'),
-    (label: 'ECU ID (KWP)', hex: '21 80', hint: 'KWP2000 ReadEcuIdentification'),
-    (label: 'Read DTCs', hex: '19 02 FF', hint: 'UDS ReportDTCByStatusMask'),
-    (label: 'Extended Sess.', hex: '10 03', hint: 'DiagnosticSessionControl'),
-    (label: 'TesterPresent', hex: '3E 00', hint: 'Keepalive Heartbeat'),
-    (label: 'Clear DTCs', hex: '14 FF FF', hint: 'ClearDiagnosticInformation'),
+  static const List<({String label, String hex})> _presetCommands = [
+    (label: 'VIN', hex: '22 F1 90'),
+    (label: 'ECU ID', hex: '21 80'),
+    (label: 'DTCs', hex: '19 02 FF'),
+    (label: 'Ext Sess', hex: '10 03'),
+    (label: 'Ping', hex: '3E 00'),
+    (label: 'Clear', hex: '14 FF FF'),
   ];
 
   static const List<({String id, String label, String txHex})> _fallbackTargets =
@@ -100,7 +99,7 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
 
   @override
   Widget build(BuildContext context) {
-    final colors = context.workshopColors;
+    final c = context.workshopColors;
     final liveLogs = ref.watch(busLogsProvider);
     final adapter = ref.watch(activeAdapterProvider);
     final ecus = ref.watch(ecuNodesProvider);
@@ -109,71 +108,89 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
 
     return Container(
       decoration: BoxDecoration(
-        color: colors.surfaceCard,
-        border: Border(
-          top: BorderSide(color: colors.borderActive, width: 1.5),
-        ),
+        color: c.surfaceInset,
+        border: Border(top: BorderSide(color: c.borderSubtle)),
       ),
       child: Column(
         children: [
-          // Drawer Header + TabBar
+          // Single 36px IDE-style header strip
           Container(
-            height: 44,
-            padding: const EdgeInsets.symmetric(horizontal: 12),
+            height: 36,
+            padding: const EdgeInsets.symmetric(horizontal: 8),
             decoration: BoxDecoration(
-              color: colors.surfaceElevated,
-              border: Border(bottom: BorderSide(color: colors.borderSubtle)),
+              color: c.surfaceCard,
+              border: Border(bottom: BorderSide(color: c.borderSubtle)),
             ),
             child: Row(
               children: [
-                Icon(Icons.terminal_rounded, size: 17, color: colors.statusBus),
-                const SizedBox(width: 8),
-                Text(
-                  'BUS MONITOR',
-                  style: TextStyle(
-                    fontSize: 12,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.6,
-                    color: colors.textPrimary,
-                  ),
-                ),
-                const SizedBox(width: 14),
                 Expanded(
                   child: TabBar(
                     controller: _tabController,
                     isScrollable: true,
                     tabAlignment: TabAlignment.start,
                     dividerColor: Colors.transparent,
-                    indicatorSize: TabBarIndicatorSize.tab,
+                    indicatorWeight: 1.5,
+                    indicatorSize: TabBarIndicatorSize.label,
+                    labelPadding: const EdgeInsets.symmetric(horizontal: 10),
+                    labelColor: c.textPrimary,
+                    unselectedLabelColor: c.textSecondary,
                     labelStyle: const TextStyle(
                       fontSize: 12,
                       fontWeight: FontWeight.w600,
                     ),
+                    unselectedLabelStyle: const TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.w400,
+                    ),
                     tabs: [
-                      Tab(text: 'CAN / K-Line Sniffer (${liveLogs.length})'),
-                      const Tab(text: 'Raw UDS / KWP Console'),
-                      const Tab(text: 'Adapter Log'),
+                      Tab(text: 'Sniffer (${liveLogs.length})'),
+                      const Tab(text: 'Console'),
+                      const Tab(text: 'Adapter'),
                     ],
                   ),
                 ),
-                IconButton(
-                  tooltip: 'Close Bus Monitor',
-                  icon: const Icon(Icons.keyboard_arrow_down_rounded, size: 22),
+                _HeaderIconButton(
+                  tooltip: _snifferPaused ? 'Resume capture' : 'Pause capture',
+                  icon: _snifferPaused
+                      ? Icons.play_arrow_rounded
+                      : Icons.pause_rounded,
+                  color: _snifferPaused ? c.statusWarn : c.textSecondary,
+                  onPressed: () {
+                    setState(() {
+                      if (!_snifferPaused) {
+                        _pausedSnapshot = List<BusLogFrame>.from(liveLogs);
+                      }
+                      _snifferPaused = !_snifferPaused;
+                    });
+                  },
+                ),
+                _HeaderIconButton(
+                  tooltip: 'Clear log',
+                  icon: Icons.delete_outline_rounded,
+                  color: c.textSecondary,
+                  onPressed: () {
+                    ref.read(busLogsProvider.notifier).clear();
+                    setState(() => _pausedSnapshot = const []);
+                  },
+                ),
+                _HeaderIconButton(
+                  tooltip: 'Close panel',
+                  icon: Icons.close_rounded,
+                  color: c.textSecondary,
                   onPressed: _closeDrawer,
-                  visualDensity: VisualDensity.compact,
                 ),
               ],
             ),
           ),
 
-          // Tab Views
+          // Tab views
           Expanded(
             child: TabBarView(
               controller: _tabController,
               children: [
-                _buildSnifferTab(context, colors, snifferLogs, liveLogs),
-                _buildConsoleTab(context, colors, ecus, liveLogs),
-                _buildAdapterLogTab(context, colors, adapter, liveLogs),
+                _buildSnifferTab(c, snifferLogs),
+                _buildConsoleTab(c, ecus, liveLogs),
+                _buildAdapterLogTab(context, c, adapter, liveLogs),
               ],
             ),
           ),
@@ -183,14 +200,9 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
   }
 
   // ---------------------------------------------------------------------------
-  // Tab 1: CAN / K-Line Sniffer
+  // Tab 1: Sniffer
   // ---------------------------------------------------------------------------
-  Widget _buildSnifferTab(
-    BuildContext context,
-    WorkshopColors colors,
-    List<BusLogFrame> sourceLogs,
-    List<BusLogFrame> liveLogs,
-  ) {
+  Widget _buildSnifferTab(WorkshopColors c, List<BusLogFrame> sourceLogs) {
     final filtered = sourceLogs.where((f) {
       if (_dirFilter != 'ALL' && f.direction != _dirFilter) return false;
       if (_layerFilter != 'ALL' && f.layer != _layerFilter) return false;
@@ -199,31 +211,29 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
 
     return Column(
       children: [
-        // Filter toolbar
+        // Quiet text filter strip
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: colors.surfaceCard,
-            border: Border(bottom: BorderSide(color: colors.borderSubtle)),
+            color: c.surfaceBase,
+            border: Border(bottom: BorderSide(color: c.borderSubtle)),
           ),
           child: SingleChildScrollView(
             scrollDirection: Axis.horizontal,
             child: Row(
               children: [
-                for (final dir in const ['ALL', 'TX', 'RX']) ...[
-                  ChoiceChip(
-                    label: Text(dir == 'ALL' ? 'All Dir' : dir),
+                for (final dir in const ['ALL', 'TX', 'RX'])
+                  _QuietFilter(
+                    label: dir == 'ALL' ? 'All' : dir,
                     selected: _dirFilter == dir,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _dirFilter = dir),
+                    onTap: () => setState(() => _dirFilter = dir),
                   ),
-                  const SizedBox(width: 6),
-                ],
                 Container(
-                  height: 18,
                   width: 1,
-                  margin: const EdgeInsets.symmetric(horizontal: 6),
-                  color: colors.borderSubtle,
+                  height: 12,
+                  margin: const EdgeInsets.symmetric(horizontal: 8),
+                  color: c.borderSubtle,
                 ),
                 for (final layer in const [
                   'ALL',
@@ -233,200 +243,116 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
                   'KWP',
                   'AT',
                   'ACTIA',
-                ]) ...[
-                  ChoiceChip(
-                    label: Text(layer == 'ALL' ? 'All Layers' : layer),
+                ])
+                  _QuietFilter(
+                    label: layer == 'ALL' ? 'Any' : layer,
                     selected: _layerFilter == layer,
-                    visualDensity: VisualDensity.compact,
-                    onSelected: (_) => setState(() => _layerFilter = layer),
+                    onTap: () => setState(() => _layerFilter = layer),
                   ),
-                  const SizedBox(width: 6),
-                ],
-                const SizedBox(width: 10),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(40, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  onPressed: () {
-                    setState(() {
-                      if (!_snifferPaused) {
-                        _pausedSnapshot = List<BusLogFrame>.from(liveLogs);
-                      }
-                      _snifferPaused = !_snifferPaused;
-                    });
-                  },
-                  icon: Icon(
-                    _snifferPaused
-                        ? Icons.play_arrow_rounded
-                        : Icons.pause_rounded,
-                    size: 16,
-                  ),
-                  label: Text(_snifferPaused ? 'Resume' : 'Pause'),
-                ),
-                const SizedBox(width: 6),
-                OutlinedButton.icon(
-                  style: OutlinedButton.styleFrom(
-                    minimumSize: const Size(40, 32),
-                    padding: const EdgeInsets.symmetric(horizontal: 10),
-                  ),
-                  onPressed: () {
-                    ref.read(busLogsProvider.notifier).clear();
-                    setState(() => _pausedSnapshot = const []);
-                  },
-                  icon: const Icon(Icons.delete_sweep_rounded, size: 16),
-                  label: const Text('Clear'),
-                ),
               ],
             ),
           ),
         ),
 
-        // Column headers
-        Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 5),
-          color: colors.surfaceInset,
-          child: Row(
-            children: [
-              SizedBox(
-                width: 92,
-                child: Text('TIME', style: _headerStyle(colors)),
-              ),
-              SizedBox(
-                width: 48,
-                child: Text('DIR', style: _headerStyle(colors)),
-              ),
-              SizedBox(
-                width: 58,
-                child: Text('LAYER', style: _headerStyle(colors)),
-              ),
-              SizedBox(
-                width: 82,
-                child: Text('CHANNEL', style: _headerStyle(colors)),
-              ),
-              Expanded(
-                flex: 3,
-                child: Text('HEX PAYLOAD', style: _headerStyle(colors)),
-              ),
-              Expanded(
-                flex: 4,
-                child: Text('DECODED NOTE', style: _headerStyle(colors)),
-              ),
-            ],
-          ),
-        ),
-
-        // Scrolling monospace frame table (newest first for immediate visibility)
+        // Dense monospace log stream
         Expanded(
-          child: Container(
-            color: colors.surfaceInset,
-            child: filtered.isEmpty
-                ? Center(
-                    child: Text(
-                      'No bus frames captured yet.',
-                      style: monoStyle(fontSize: 12, color: colors.textSecondary),
-                    ),
-                  )
-                : ListView.builder(
-                    itemCount: filtered.length,
-                    itemExtent: 28,
-                    itemBuilder: (context, idx) {
-                      final frame = filtered[filtered.length - 1 - idx];
-                      final isTx = frame.direction == 'TX';
-                      final dirColor =
-                          isTx ? colors.accentCobalt : colors.statusBus;
-                      return Container(
-                        padding: const EdgeInsets.symmetric(horizontal: 12),
-                        decoration: BoxDecoration(
-                          color: idx.isEven
-                              ? Colors.transparent
-                              : colors.surfaceCard.withValues(alpha: 0.35),
-                        ),
-                        child: Row(
-                          children: [
-                            SizedBox(
-                              width: 92,
-                              child: Text(
-                                _formatTime(frame.timestamp),
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 48,
-                              child: Text(
-                                isTx ? 'TX →' : '← RX',
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: dirColor,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 58,
-                              child: Text(
-                                frame.layer,
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 82,
-                              child: Text(
-                                frame.channel,
-                                overflow: TextOverflow.ellipsis,
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w600,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 3,
-                              child: Text(
-                                frame.payloadHex,
-                                overflow: TextOverflow.ellipsis,
-                                style: monoStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              flex: 4,
-                              child: Text(
-                                frame.decodedNote ?? '',
-                                overflow: TextOverflow.ellipsis,
-                                style: TextStyle(
-                                  fontSize: 11.5,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+          child: filtered.isEmpty
+              ? Center(
+                  child: Text(
+                    'No frames captured.',
+                    style: monoStyle(fontSize: 11.5, color: c.textSecondary),
                   ),
-          ),
+                )
+              : ListView.builder(
+                  itemCount: filtered.length,
+                  itemExtent: 22,
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  itemBuilder: (context, idx) {
+                    final frame = filtered[filtered.length - 1 - idx];
+                    final isTx = frame.direction == 'TX';
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 84,
+                            child: Text(
+                              _formatTime(frame.timestamp),
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 28,
+                            child: Text(
+                              isTx ? 'TX' : 'RX',
+                              style: monoStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isTx ? c.accentCobalt : c.statusBus,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              frame.layer,
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 68,
+                            child: Text(
+                              frame.channel,
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 3,
+                            child: Text(
+                              frame.payloadHex,
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11.5,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            flex: 4,
+                            child: Text(
+                              frame.decodedNote ?? '',
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
         ),
       ],
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Tab 2: Raw UDS / KWP Console
+  // Tab 2: Console (Raw UDS / KWP)
   // ---------------------------------------------------------------------------
   Widget _buildConsoleTab(
-    BuildContext context,
-    WorkshopColors colors,
+    WorkshopColors c,
     List<EcuNode> ecus,
     List<BusLogFrame> liveLogs,
   ) {
@@ -440,7 +366,6 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
           )
       else
         ..._fallbackTargets,
-      // Ensure standard 0x7E0 OBD functional/engine target is always selectable.
       if (!ecus.any((e) => e.txId == 0x7E0))
         (id: 'EDC16C34', label: 'OBD Engine', txHex: '0x7E0'),
     ];
@@ -453,219 +378,234 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
         .where((f) => f.layer == 'UDS' || f.layer == 'KWP')
         .toList(growable: false);
 
-    return Padding(
-      padding: const EdgeInsets.all(12),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          // Target ECU + Hex Input + Send button
-          Row(
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Single compact input row
+        Container(
+          padding: const EdgeInsets.fromLTRB(10, 8, 10, 6),
+          decoration: BoxDecoration(
+            color: c.surfaceBase,
+            border: Border(bottom: BorderSide(color: c.borderSubtle)),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              SizedBox(
-                width: 195,
-                child: DropdownButtonFormField<String>(
-                  initialValue: _selectedTargetId,
-                  isDense: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Target ECU',
-                    contentPadding:
-                        EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+              Row(
+                children: [
+                  SizedBox(
+                    width: 168,
+                    height: 32,
+                    child: DropdownButtonFormField<String>(
+                      initialValue: _selectedTargetId,
+                      isDense: true,
+                      style: monoStyle(fontSize: 11.5, color: c.textPrimary),
+                      dropdownColor: c.surfaceCard,
+                      decoration: const InputDecoration(
+                        contentPadding:
+                            EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                      ),
+                      items: [
+                        for (final t in targets.take(14))
+                          DropdownMenuItem(
+                            value: t.id,
+                            child: Text(
+                              '${t.txHex} ${t.label}',
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11.5,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        if (v != null) setState(() => _selectedTargetId = v);
+                      },
+                    ),
                   ),
-                  items: [
-                    for (final t in targets.take(14))
-                      DropdownMenuItem(
-                        value: t.id,
-                        child: Text(
-                          '${t.txHex} · ${t.label}',
-                          overflow: TextOverflow.ellipsis,
-                          style: monoStyle(fontSize: 12),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: SizedBox(
+                      height: 32,
+                      child: TextField(
+                        controller: _hexController,
+                        style: monoStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w500,
+                          color: c.textPrimary,
+                        ),
+                        onSubmitted: (_) => _sendConsoleHex(),
+                        decoration: const InputDecoration(
+                          hintText: 'Hex payload (e.g. 22 F1 90)',
+                          contentPadding:
+                              EdgeInsets.symmetric(horizontal: 10, vertical: 0),
                         ),
                       ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  FilledButton(
+                    style: FilledButton.styleFrom(
+                      minimumSize: const Size(56, 32),
+                      padding: const EdgeInsets.symmetric(horizontal: 12),
+                      textStyle: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                      ),
+                    ),
+                    onPressed: _sending ? null : _sendConsoleHex,
+                    child: const Text('Send'),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 6),
+              // Quiet preset links
+              SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: [
+                    for (int i = 0; i < _presetCommands.length; i++) ...[
+                      if (i > 0)
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 6),
+                          child: Text(
+                            '·',
+                            style: TextStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ),
+                      InkWell(
+                        onTap: () {
+                          _hexController.text = _presetCommands[i].hex;
+                          _sendConsoleHex();
+                        },
+                        borderRadius: BorderRadius.circular(3),
+                        child: Padding(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 2,
+                            vertical: 1,
+                          ),
+                          child: Text(
+                            '${_presetCommands[i].label} (${_presetCommands[i].hex})',
+                            style: monoStyle(
+                              fontSize: 11,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
                   ],
-                  onChanged: (v) {
-                    if (v != null) setState(() => _selectedTargetId = v);
-                  },
                 ),
-              ),
-              const SizedBox(width: 10),
-              Expanded(
-                child: TextField(
-                  controller: _hexController,
-                  style: monoStyle(
-                    fontSize: 13.5,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textPrimary,
-                  ),
-                  onSubmitted: (_) => _sendConsoleHex(),
-                  decoration: const InputDecoration(
-                    labelText: 'Raw UDS / KWP Hex Payload',
-                    hintText: 'e.g. 22 F1 90 or 21 80 or 19 02 FF',
-                    isDense: true,
-                  ),
-                ),
-              ),
-              const SizedBox(width: 10),
-              FilledButton.icon(
-                onPressed: _sending ? null : _sendConsoleHex,
-                icon: _sending
-                    ? const SizedBox(
-                        width: 14,
-                        height: 14,
-                        child: CircularProgressIndicator(strokeWidth: 2),
-                      )
-                    : const Icon(Icons.send_rounded, size: 16),
-                label: const Text('Send'),
               ),
             ],
           ),
+        ),
 
-          const SizedBox(height: 8),
-
-          // Preset quick-command chips
-          SingleChildScrollView(
-            scrollDirection: Axis.horizontal,
-            child: Row(
-              children: [
-                Text(
-                  'Presets: ',
-                  style: TextStyle(
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w600,
-                    color: colors.textSecondary,
+        // Clean response lines
+        Expanded(
+          child: consoleLogs.isEmpty
+              ? Center(
+                  child: Text(
+                    'Send a UDS/KWP frame above to inspect responses.',
+                    style: monoStyle(fontSize: 11.5, color: c.textSecondary),
                   ),
-                ),
-                for (final preset in _presetCommands) ...[
-                  const SizedBox(width: 6),
-                  ActionChip(
-                    visualDensity: VisualDensity.compact,
-                    tooltip: preset.hint,
-                    label: Text(
-                      '${preset.label} (${preset.hex})',
-                      style: monoStyle(fontSize: 11, color: colors.textPrimary),
-                    ),
-                    onPressed: () {
-                      _hexController.text = preset.hex;
-                      _sendConsoleHex();
-                    },
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          const SizedBox(height: 10),
-
-          // Decoded response console output
-          Expanded(
-            child: Container(
-              padding: const EdgeInsets.all(10),
-              decoration: BoxDecoration(
-                color: colors.surfaceInset,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: colors.borderSubtle),
-              ),
-              child: consoleLogs.isEmpty
-                  ? Center(
-                      child: Text(
-                        'Send a UDS/KWP request above (e.g. 22 F1 90) to inspect raw hex + ASCII + decoded response.',
-                        style: monoStyle(
-                          fontSize: 12,
-                          color: colors.textSecondary,
-                        ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 6),
+                  itemCount: consoleLogs.length,
+                  itemBuilder: (context, idx) {
+                    final frame = consoleLogs[consoleLogs.length - 1 - idx];
+                    final isTx = frame.direction == 'TX';
+                    final ascii = _hexToAscii(frame.payloadHex);
+                    final noteParts = [
+                      if (frame.decodedNote != null &&
+                          frame.decodedNote!.isNotEmpty)
+                        frame.decodedNote!,
+                      if (ascii.isNotEmpty) '"$ascii"',
+                    ];
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 10,
+                        vertical: 3,
                       ),
-                    )
-                  : ListView.separated(
-                      itemCount: consoleLogs.length,
-                      separatorBuilder: (_, __) => Divider(
-                        height: 10,
-                        color: colors.borderSubtle.withValues(alpha: 0.5),
-                      ),
-                      itemBuilder: (context, idx) {
-                        final frame = consoleLogs[consoleLogs.length - 1 - idx];
-                        final isTx = frame.direction == 'TX';
-                        final ascii = _hexToAscii(frame.payloadHex);
-                        return Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              children: [
-                                Text(
-                                  _formatTime(frame.timestamp),
-                                  style: monoStyle(
-                                    fontSize: 11,
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 6,
-                                    vertical: 1,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: (isTx
-                                            ? colors.accentCobalt
-                                            : colors.statusBus)
-                                        .withValues(alpha: 0.18),
-                                    borderRadius: BorderRadius.circular(4),
-                                  ),
-                                  child: Text(
-                                    '${frame.direction} ${frame.channel}',
-                                    style: monoStyle(
-                                      fontSize: 10.5,
-                                      fontWeight: FontWeight.w700,
-                                      color: isTx
-                                          ? colors.accentCobalt
-                                          : colors.statusBus,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(width: 8),
-                                Expanded(
-                                  child: SelectableText(
-                                    frame.payloadHex,
-                                    style: monoStyle(
-                                      fontSize: 12,
-                                      fontWeight: FontWeight.w600,
-                                      color: colors.textPrimary,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            if ((frame.decodedNote?.isNotEmpty ?? false) ||
-                                ascii.isNotEmpty)
-                              Padding(
-                                padding: const EdgeInsets.only(top: 3, left: 4),
-                                child: Text(
-                                  [
-                                    if (frame.decodedNote != null)
-                                      frame.decodedNote!,
-                                    if (ascii.isNotEmpty) 'ASCII: "$ascii"',
-                                  ].join('  ·  '),
-                                  style: monoStyle(
-                                    fontSize: 11,
-                                    color: colors.textSecondary,
-                                  ),
-                                ),
+                      child: Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          SizedBox(
+                            width: 84,
+                            child: Text(
+                              _formatTime(frame.timestamp),
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
                               ),
-                          ],
-                        );
-                      },
-                    ),
-            ),
-          ),
-        ],
-      ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 28,
+                            child: Text(
+                              frame.direction,
+                              style: monoStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: isTx ? c.accentCobalt : c.statusBus,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 58,
+                            child: Text(
+                              frame.channel,
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: SelectableText.rich(
+                              TextSpan(
+                                children: [
+                                  TextSpan(
+                                    text: frame.payloadHex,
+                                    style: monoStyle(
+                                      fontSize: 11.5,
+                                      color: c.textPrimary,
+                                    ),
+                                  ),
+                                  if (noteParts.isNotEmpty)
+                                    TextSpan(
+                                      text: '   // ${noteParts.join(' · ')}',
+                                      style: monoStyle(
+                                        fontSize: 11,
+                                        color: c.textSecondary,
+                                      ),
+                                    ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
+        ),
+      ],
     );
   }
 
   // ---------------------------------------------------------------------------
-  // Tab 3: Adapter Log (AT / STPX / SUPER.PC / ACTIA)
+  // Tab 3: Adapter
   // ---------------------------------------------------------------------------
   Widget _buildAdapterLogTab(
     BuildContext context,
-    WorkshopColors colors,
+    WorkshopColors c,
     AdapterInfo? adapter,
     List<BusLogFrame> liveLogs,
   ) {
@@ -682,17 +622,21 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
     return Column(
       children: [
         Container(
-          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+          height: 28,
+          padding: const EdgeInsets.symmetric(horizontal: 10),
           decoration: BoxDecoration(
-            color: colors.surfaceCard,
-            border: Border(bottom: BorderSide(color: colors.borderSubtle)),
+            color: c.surfaceBase,
+            border: Border(bottom: BorderSide(color: c.borderSubtle)),
           ),
           child: Row(
             children: [
-              Icon(
-                Icons.usb_rounded,
-                size: 16,
-                color: adapter != null ? colors.statusOk : colors.statusMuted,
+              Container(
+                width: 7,
+                height: 7,
+                decoration: BoxDecoration(
+                  color: adapter != null ? c.statusOk : c.statusMuted,
+                  shape: BoxShape.circle,
+                ),
               ),
               const SizedBox(width: 8),
               Expanded(
@@ -701,126 +645,111 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
                       ? '${adapter.name} · ${adapter.firmwareVersion} · ${adapter.uri}'
                       : 'No adapter connected',
                   overflow: TextOverflow.ellipsis,
-                  style: monoStyle(fontSize: 11.5, color: colors.textPrimary),
+                  style: monoStyle(fontSize: 11, color: c.textSecondary),
                 ),
               ),
-              OutlinedButton.icon(
-                style: OutlinedButton.styleFrom(
-                  minimumSize: const Size(40, 32),
-                  padding: const EdgeInsets.symmetric(horizontal: 10),
+              if (adapterLogs.isNotEmpty)
+                InkWell(
+                  onTap: () {
+                    final text = adapterLogs
+                        .map(
+                          (f) =>
+                              '${_formatTime(f.timestamp)} [${f.layer}] ${f.direction} ${f.channel}: ${f.payloadHex} // ${f.decodedNote ?? ''}',
+                        )
+                        .join('\n');
+                    Clipboard.setData(ClipboardData(text: text));
+                    ScaffoldMessenger.of(context).showSnackBar(
+                      const SnackBar(
+                        content: Text('Copied adapter log to clipboard.'),
+                        duration: Duration(seconds: 2),
+                      ),
+                    );
+                  },
+                  child: Padding(
+                    padding: const EdgeInsets.symmetric(horizontal: 4),
+                    child: Text(
+                      'Copy',
+                      style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                    ),
+                  ),
                 ),
-                onPressed: adapterLogs.isEmpty
-                    ? null
-                    : () {
-                        final text = adapterLogs
-                            .map(
-                              (f) =>
-                                  '${_formatTime(f.timestamp)} [${f.layer}] ${f.direction} ${f.channel}: ${f.payloadHex} // ${f.decodedNote ?? ''}',
-                            )
-                            .join('\n');
-                        Clipboard.setData(ClipboardData(text: text));
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(
-                            content: Text('Copied adapter AT/STPX/ACTIA log to clipboard.'),
-                            duration: Duration(seconds: 2),
-                          ),
-                        );
-                      },
-                icon: const Icon(Icons.copy_rounded, size: 15),
-                label: const Text('Copy Log'),
-              ),
             ],
           ),
         ),
         Expanded(
-          child: Container(
-            color: colors.surfaceInset,
-            child: adapterLogs.isEmpty
-                ? Center(
-                    child: Text(
-                      'No AT / STPX / SUPER.PC adapter frames logged yet.',
-                      style: monoStyle(
-                        fontSize: 12,
-                        color: colors.textSecondary,
-                      ),
-                    ),
-                  )
-                : ListView.builder(
-                    padding: const EdgeInsets.symmetric(vertical: 6),
-                    itemCount: adapterLogs.length,
-                    itemBuilder: (context, idx) {
-                      final frame = adapterLogs[adapterLogs.length - 1 - idx];
-                      final prevIdx = adapterLogs.length - 2 - idx;
-                      final deltaMs = prevIdx >= 0
-                          ? frame.timestamp
-                              .difference(adapterLogs[prevIdx].timestamp)
-                              .inMilliseconds
-                          : 0;
-                      return Padding(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 4,
-                        ),
-                        child: Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            SizedBox(
-                              width: 88,
-                              child: Text(
-                                _formatTime(frame.timestamp),
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  color: colors.textSecondary,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 60,
-                              child: Text(
-                                '+${deltaMs}ms',
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  color: colors.statusOk,
-                                ),
-                              ),
-                            ),
-                            SizedBox(
-                              width: 56,
-                              child: Text(
-                                frame.layer,
-                                style: monoStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.w700,
-                                  color: colors.statusCaution,
-                                ),
-                              ),
-                            ),
-                            Expanded(
-                              child: Text(
-                                '${frame.direction} ${frame.payloadHex}   ${frame.decodedNote ?? ''}',
-                                style: monoStyle(
-                                  fontSize: 11.5,
-                                  color: colors.textPrimary,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      );
-                    },
+          child: adapterLogs.isEmpty
+              ? Center(
+                  child: Text(
+                    'No adapter frames logged.',
+                    style: monoStyle(fontSize: 11.5, color: c.textSecondary),
                   ),
-          ),
+                )
+              : ListView.builder(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  itemCount: adapterLogs.length,
+                  itemExtent: 22,
+                  itemBuilder: (context, idx) {
+                    final frame = adapterLogs[adapterLogs.length - 1 - idx];
+                    final prevIdx = adapterLogs.length - 2 - idx;
+                    final deltaMs = prevIdx >= 0
+                        ? frame.timestamp
+                            .difference(adapterLogs[prevIdx].timestamp)
+                            .inMilliseconds
+                        : 0;
+                    return Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 10),
+                      child: Row(
+                        children: [
+                          SizedBox(
+                            width: 84,
+                            child: Text(
+                              _formatTime(frame.timestamp),
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 54,
+                            child: Text(
+                              '+${deltaMs}ms',
+                              style: monoStyle(
+                                fontSize: 11,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          SizedBox(
+                            width: 48,
+                            child: Text(
+                              frame.layer,
+                              style: monoStyle(
+                                fontSize: 11,
+                                fontWeight: FontWeight.w600,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ),
+                          Expanded(
+                            child: Text(
+                              '${frame.direction} ${frame.payloadHex}   ${frame.decodedNote ?? ''}',
+                              overflow: TextOverflow.ellipsis,
+                              style: monoStyle(
+                                fontSize: 11.5,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    );
+                  },
+                ),
         ),
       ],
     );
   }
-
-  static TextStyle _headerStyle(WorkshopColors colors) => monoStyle(
-        fontSize: 10.5,
-        fontWeight: FontWeight.w700,
-        color: colors.textSecondary,
-        letterSpacing: 0.4,
-      );
 
   static String _formatTime(DateTime dt) {
     final h = dt.hour.toString().padLeft(2, '0');
@@ -840,5 +769,66 @@ class _BusMonitorDrawerBodyState extends ConsumerState<_BusMonitorDrawerBody>
       }
     }
     return sb.toString();
+  }
+}
+
+class _HeaderIconButton extends StatelessWidget {
+  final String tooltip;
+  final IconData icon;
+  final Color color;
+  final VoidCallback onPressed;
+
+  const _HeaderIconButton({
+    required this.tooltip,
+    required this.icon,
+    required this.color,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Tooltip(
+      message: tooltip,
+      child: InkWell(
+        onTap: onPressed,
+        borderRadius: BorderRadius.circular(4),
+        child: Padding(
+          padding: const EdgeInsets.all(6),
+          child: Icon(icon, size: 16, color: color),
+        ),
+      ),
+    );
+  }
+}
+
+class _QuietFilter extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _QuietFilter({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(3),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 3),
+        child: Text(
+          label,
+          style: monoStyle(
+            fontSize: 11,
+            fontWeight: selected ? FontWeight.w700 : FontWeight.w400,
+            color: selected ? c.textPrimary : c.textSecondary,
+          ),
+        ),
+      ),
+    );
   }
 }
