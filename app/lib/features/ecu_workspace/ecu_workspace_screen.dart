@@ -228,6 +228,22 @@ class _EcuWorkspaceScreenState extends ConsumerState<EcuWorkspaceScreen> {
                   ],
                 ),
               ),
+              OutlinedButton.icon(
+                onPressed: isScanning
+                    ? null
+                    : () => ref
+                        .read(ecuNodesProvider.notifier)
+                        .scanSingleEcu(activeEcu.id, force: true),
+                icon: const Icon(Icons.radar_rounded, size: 16),
+                label: Text(
+                  isScanning
+                      ? 'Scanning...'
+                      : activeEcu.status == EcuScanStatus.pending
+                          ? 'Scan'
+                          : 'Rescan',
+                ),
+              ),
+              const SizedBox(width: 8),
               TextButton.icon(
                 onPressed: () => ref
                     .read(activeDestinationProvider.notifier)

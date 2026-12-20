@@ -22,9 +22,39 @@ class RecordedMarker {
   });
 }
 
+enum RecordingSensorScope {
+  driveEssentials,
+  currentComputer,
+  custom,
+}
+
+@immutable
+class RecordingConfig {
+  final RecordingSensorScope scope;
+  final Set<String> selectedPidIds;
+  final bool includeFaults;
+  final bool includeBusTraffic;
+  final bool includeDpf;
+
+  const RecordingConfig({
+    this.scope = RecordingSensorScope.driveEssentials,
+    this.selectedPidIds = const {},
+    this.includeFaults = true,
+    this.includeBusTraffic = true,
+    this.includeDpf = true,
+  });
+
+  String get scopeLabel => switch (scope) {
+        RecordingSensorScope.driveEssentials => 'Drive Essentials (Engine + ABS + BSI + DPF)',
+        RecordingSensorScope.currentComputer => 'Current Computer Only (fastest rate)',
+        RecordingSensorScope.custom => 'Custom (${selectedPidIds.length} sensors)',
+      };
+}
+
 @immutable
 class SessionRecordingState {
   final bool isRecording;
+  final RecordingConfig config;
   final DateTime? startedAt;
   final Duration elapsed;
   final List<LiveSample> samples;
@@ -34,6 +64,7 @@ class SessionRecordingState {
 
   const SessionRecordingState({
     this.isRecording = false,
+    this.config = const RecordingConfig(),
     this.startedAt,
     this.elapsed = Duration.zero,
     this.samples = const [],
@@ -44,6 +75,7 @@ class SessionRecordingState {
 
   SessionRecordingState copyWith({
     bool? isRecording,
+    RecordingConfig? config,
     DateTime? startedAt,
     Duration? elapsed,
     List<LiveSample>? samples,
@@ -53,6 +85,7 @@ class SessionRecordingState {
   }) {
     return SessionRecordingState(
       isRecording: isRecording ?? this.isRecording,
+      config: config ?? this.config,
       startedAt: startedAt ?? this.startedAt,
       elapsed: elapsed ?? this.elapsed,
       samples: samples ?? this.samples,
@@ -91,17 +124,35 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
 
   SessionRecorderNotifier(this._ref) : super(const SessionRecordingState());
 
-  void startRecording() {
+  List<LivePid> _filterPidsForConfig(RecordingConfig cfg, List<LivePid> allPids) {
+    switch (cfg.scope) {
+      case RecordingSensorScope.driveEssentials:
+        return allPids;
+      case RecordingSensorScope.currentComputer:
+        final ecuId = _ref.read(selectedEcuIdProvider);
+        if (ecuId == null) return allPids;
+        final matching = allPids.where((p) => p.ecuId == ecuId).toList();
+        return matching.isNotEmpty ? matching : allPids;
+      case RecordingSensorScope.custom:
+        if (cfg.selectedPidIds.isEmpty) return const [];
+        return allPids.where((p) => cfg.selectedPidIds.contains(p.id)).toList();
+    }
+  }
+
+  void startRecording([RecordingConfig config = const RecordingConfig()]) {
     if (state.isRecording) return;
     final now = DateTime.now();
     _lastBusLogCount = _ref.read(busLogsProvider).length;
 
     state = SessionRecordingState(
       isRecording: true,
+      config: config,
       startedAt: now,
       elapsed: Duration.zero,
       samples: const [],
-      busFrames: List<BusLogFrame>.from(_ref.read(busLogsProvider).take(30)),
+      busFrames: config.includeBusTraffic
+          ? List<BusLogFrame>.from(_ref.read(busLogsProvider).take(30))
+          : const [],
       markers: const [],
       voltageSamples: const [],
     );
@@ -110,7 +161,8 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
     _tickTimer = Timer.periodic(const Duration(milliseconds: 250), (_) {
       if (!mounted || !state.isRecording) return;
       final started = state.startedAt ?? DateTime.now();
-      final pids = _ref.read(livePidsProvider);
+      final cfg = state.config;
+      final pids = _filterPidsForConfig(cfg, _ref.read(livePidsProvider));
       final voltage = _ref.read(batteryVoltageProvider).valueOrNull ?? 12.6;
       final logs = _ref.read(busLogsProvider);
 
@@ -120,7 +172,7 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
       );
 
       final newBusFrames = List<BusLogFrame>.from(state.busFrames);
-      if (logs.length > _lastBusLogCount) {
+      if (cfg.includeBusTraffic && logs.length > _lastBusLogCount) {
         final delta = logs.length - _lastBusLogCount;
         newBusFrames.addAll(logs.take(delta).toList().reversed);
         _lastBusLogCount = logs.length;
@@ -128,7 +180,7 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
 
       state = state.copyWith(
         elapsed: DateTime.now().difference(started),
-        samples: [...state.samples, sample],
+        samples: pids.isEmpty ? state.samples : [...state.samples, sample],
         busFrames: newBusFrames,
         voltageSamples: [...state.voltageSamples, voltage],
       );
@@ -157,13 +209,14 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
     _tickTimer = null;
 
     final snapshot = state;
+    final cfg = snapshot.config;
     state = state.copyWith(isRecording: false);
 
     final vehicle = _ref.read(activeGarageVehicleProvider);
     final adapter = _ref.read(activeAdapterProvider);
-    final ecus = _ref.read(ecuNodesProvider);
+    final ecus = cfg.includeFaults ? _ref.read(ecuNodesProvider) : const <EcuNode>[];
     final dpf = _ref.read(dpfStatusProvider);
-    final pidDefs = _ref.read(livePidsProvider);
+    final pidDefs = _filterPidsForConfig(cfg, _ref.read(livePidsProvider));
     final pidMap = {for (final p in pidDefs) p.id: p};
 
     // Compute per-PID min / avg / max summary
@@ -218,7 +271,10 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
             ? null
             : (snapshot.voltageSamples.reduce((a, b) => a > b ? a : b)),
       },
-      'dpf_fap_status': {
+      'recording_scope': cfg.scopeLabel,
+      'dpf_fap_status': !cfg.includeDpf
+          ? null
+          : {
         'soot_load_percent': dpf.sootLoadPercent,
         'soot_mass_grams': dpf.sootMassGrams,
         'diff_pressure_mbar': dpf.diffPressureMbar,

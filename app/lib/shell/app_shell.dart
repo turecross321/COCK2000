@@ -497,105 +497,273 @@ Future<void> _confirmAndStartRecording(
   BuildContext context,
   WidgetRef ref,
 ) async {
-  final start = await showDialog<bool>(
+  final allPids = ref.read(livePidsProvider);
+  final selectedEcu = ref.read(selectedEcuProvider);
+
+  var scope = RecordingSensorScope.driveEssentials;
+  final customIds = <String>{for (final p in allPids.take(4)) p.id};
+  var includeFaults = true;
+  var includeBusTraffic = true;
+  var includeDpf = true;
+
+  final config = await showDialog<RecordingConfig>(
     context: context,
     builder: (ctx) {
-      final c = ctx.workshopColors;
-      const items = <(IconData, String, String)>[
-        (
-          Icons.directions_car_outlined,
-          'Vehicle & Battery',
-          'Model, VIN, adapter info, and battery voltage throughout the session.',
-        ),
-        (
-          Icons.show_chart_rounded,
-          'Live Sensor Data',
-          'Continuous stream of RPM, temperatures, boost, injector trims, and DPF pressure.',
-        ),
-        (
-          Icons.warning_amber_rounded,
-          'Fault Codes & Freeze-Frames',
-          'Any fault codes and freeze-frame snapshots read from your car’s computers.',
-        ),
-        (
-          Icons.terminal_rounded,
-          'Raw Bus Traffic',
-          'CAN / K-Line diagnostic requests and responses for deep troubleshooting.',
-        ),
-        (
-          Icons.flag_outlined,
-          'Symptom Markers',
-          'Press "Mark" anytime while recording to flag the exact second a problem happens.',
-        ),
-      ];
+      return StatefulBuilder(
+        builder: (ctx, setDialogState) {
+          final c = ctx.workshopColors;
+          return AlertDialog(
+            title: const Text('Choose What to Record'),
+            content: SizedBox(
+              width: 460,
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Pick which live sensors and diagnostic data to include in your AI export bundle:',
+                      style: TextStyle(fontSize: 13, color: c.textSecondary),
+                    ),
+                    const SizedBox(height: 14),
 
-      return AlertDialog(
-        title: const Text('Start Diagnostic Recording?'),
-        content: SizedBox(
-          width: 440,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Everything below will be captured locally so you can export a bundle for an AI assistant (or discard it later):',
-                style: TextStyle(fontSize: 13, color: c.textSecondary),
-              ),
-              const SizedBox(height: 14),
-              for (final (icon, title, desc) in items) ...[
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 5),
-                  child: Row(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Icon(icon, size: 17, color: c.accentCobalt),
-                      const SizedBox(width: 10),
-                      Expanded(
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
+                    // Sensor scope selector
+                    Text(
+                      'LIVE SENSORS',
+                      style: monoStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: c.statusMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _ScopeOptionTile(
+                      selected: scope == RecordingSensorScope.driveEssentials,
+                      title: 'Drive Essentials (${allPids.length} sensors)',
+                      subtitle:
+                          'Engine RPM, coolant, boost, injector trims, DPF pressure, speed & battery.',
+                      onTap: () => setDialogState(
+                        () => scope = RecordingSensorScope.driveEssentials,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _ScopeOptionTile(
+                      selected: scope == RecordingSensorScope.currentComputer,
+                      title: selectedEcu != null
+                          ? 'Current Computer Only (${selectedEcu.name})'
+                          : 'Current Computer Only',
+                      subtitle:
+                          'Fastest sample rate — polls only the computer you are inspecting.',
+                      onTap: () => setDialogState(
+                        () => scope = RecordingSensorScope.currentComputer,
+                      ),
+                    ),
+                    const SizedBox(height: 6),
+                    _ScopeOptionTile(
+                      selected: scope == RecordingSensorScope.custom,
+                      title: 'Custom Sensor Selection (${customIds.length} picked)',
+                      subtitle: 'Choose exact sensors to log.',
+                      onTap: () => setDialogState(
+                        () => scope = RecordingSensorScope.custom,
+                      ),
+                    ),
+
+                    if (scope == RecordingSensorScope.custom) ...[
+                      const SizedBox(height: 8),
+                      Container(
+                        constraints: const BoxConstraints(maxHeight: 160),
+                        decoration: BoxDecoration(
+                          color: c.surfaceInset,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(color: c.borderSubtle),
+                        ),
+                        child: ListView(
+                          shrinkWrap: true,
+                          padding: const EdgeInsets.symmetric(vertical: 4),
                           children: [
-                            Text(
-                              title,
-                              style: TextStyle(
-                                fontSize: 13,
-                                fontWeight: FontWeight.w600,
-                                color: c.textPrimary,
+                            for (final p in allPids)
+                              CheckboxListTile(
+                                dense: true,
+                                controlAffinity:
+                                    ListTileControlAffinity.leading,
+                                value: customIds.contains(p.id),
+                                title: Text(
+                                  p.name,
+                                  style: const TextStyle(fontSize: 12.5),
+                                ),
+                                subtitle: Text(
+                                  '${p.ecuId} · ${p.didHex}',
+                                  style: monoStyle(
+                                    fontSize: 10.5,
+                                    color: c.statusMuted,
+                                  ),
+                                ),
+                                onChanged: (checked) {
+                                  setDialogState(() {
+                                    if (checked == true) {
+                                      customIds.add(p.id);
+                                    } else {
+                                      customIds.remove(p.id);
+                                    }
+                                  });
+                                },
                               ),
-                            ),
-                            Text(
-                              desc,
-                              style: TextStyle(
-                                fontSize: 12,
-                                color: c.textSecondary,
-                              ),
-                            ),
                           ],
                         ),
                       ),
                     ],
+
+                    const SizedBox(height: 16),
+                    Text(
+                      'ALSO INCLUDE',
+                      style: monoStyle(
+                        fontSize: 11,
+                        fontWeight: FontWeight.w600,
+                        color: c.statusMuted,
+                      ),
+                    ),
+                    const SizedBox(height: 4),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: includeFaults,
+                      title: const Text(
+                        'Fault Codes & Freeze-Frames (all scanned computers)',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      onChanged: (v) =>
+                          setDialogState(() => includeFaults = v ?? true),
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: includeBusTraffic,
+                      title: const Text(
+                        'Raw CAN / K-Line Bus Traffic',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      onChanged: (v) =>
+                          setDialogState(() => includeBusTraffic = v ?? true),
+                    ),
+                    CheckboxListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      controlAffinity: ListTileControlAffinity.leading,
+                      value: includeDpf,
+                      title: const Text(
+                        'DPF / FAP & Eolys Health Snapshot',
+                        style: TextStyle(fontSize: 13),
+                      ),
+                      onChanged: (v) =>
+                          setDialogState(() => includeDpf = v ?? true),
+                    ),
+                    const SizedBox(height: 6),
+                    Text(
+                      'Tip: Fewer sensors = faster sampling on real OBD adapters. Press "Mark" while recording whenever the symptom happens.',
+                      style: TextStyle(fontSize: 11.5, color: c.statusMuted),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(ctx).pop(),
+                child: const Text('Cancel'),
+              ),
+              FilledButton.icon(
+                onPressed: () => Navigator.of(ctx).pop(
+                  RecordingConfig(
+                    scope: scope,
+                    selectedPidIds: Set<String>.from(customIds),
+                    includeFaults: includeFaults,
+                    includeBusTraffic: includeBusTraffic,
+                    includeDpf: includeDpf,
                   ),
                 ),
-              ],
+                icon: const Icon(Icons.fiber_manual_record_rounded, size: 14),
+                label: const Text('Start Recording'),
+              ),
             ],
-          ),
-        ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
-            child: const Text('Cancel'),
-          ),
-          FilledButton.icon(
-            onPressed: () => Navigator.of(ctx).pop(true),
-            icon: const Icon(Icons.fiber_manual_record_rounded, size: 14),
-            label: const Text('Start Recording'),
-          ),
-        ],
+          );
+        },
       );
     },
   );
 
-  if (start == true) {
-    ref.read(sessionRecorderProvider.notifier).startRecording();
+  if (config != null) {
+    ref.read(sessionRecorderProvider.notifier).startRecording(config);
+  }
+}
+
+class _ScopeOptionTile extends StatelessWidget {
+  final bool selected;
+  final String title;
+  final String subtitle;
+  final VoidCallback onTap;
+
+  const _ScopeOptionTile({
+    required this.selected,
+    required this.title,
+    required this.subtitle,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
+    return InkWell(
+      borderRadius: BorderRadius.circular(8),
+      onTap: onTap,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: selected ? c.accentCobalt.withAlpha(20) : c.surfaceInset,
+          borderRadius: BorderRadius.circular(8),
+          border: Border.all(
+            color: selected ? c.accentCobalt : c.borderSubtle,
+          ),
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(
+              padding: const EdgeInsets.only(top: 2),
+              child: Icon(
+                selected
+                    ? Icons.radio_button_checked_rounded
+                    : Icons.radio_button_off_rounded,
+                size: 16,
+                color: selected ? c.accentCobalt : c.statusMuted,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    title,
+                    style: TextStyle(
+                      fontSize: 13,
+                      fontWeight: FontWeight.w600,
+                      color: c.textPrimary,
+                    ),
+                  ),
+                  const SizedBox(height: 2),
+                  Text(
+                    subtitle,
+                    style: TextStyle(fontSize: 11.5, color: c.textSecondary),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
   }
 }
 

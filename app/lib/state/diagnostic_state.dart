@@ -941,19 +941,21 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
   /// before the user actually runs a Global Test or opens a specific computer.
   EcuNodesNotifier(this._ref) : super(_buildInitialEcus(scanned: false));
 
-  /// Scans a single computer on demand if the user opens it before running Global Test.
-  Future<void> scanSingleEcu(String ecuId) async {
+  /// Scans a single computer on demand. If [force] is true, re-scans even if already scanned.
+  Future<void> scanSingleEcu(String ecuId, {bool force = false}) async {
     final current = state.cast<EcuNode?>().firstWhere(
           (e) => e?.id == ecuId,
           orElse: () => null,
         );
-    if (current == null || current.status != EcuScanStatus.pending) return;
+    if (current == null) return;
+    if (!force && current.status != EcuScanStatus.pending) return;
 
+    _ref.read(busActivityProvider.notifier).pulseTx();
     state = [
       for (final e in state)
         if (e.id == ecuId) e.copyWith(status: EcuScanStatus.scanning) else e,
     ];
-    await Future<void>.delayed(const Duration(milliseconds: 220));
+    await Future<void>.delayed(const Duration(milliseconds: 240));
     if (!mounted) return;
 
     final template = _buildInitialEcus(scanned: true);
@@ -961,6 +963,7 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       (t) => t.id == ecuId,
       orElse: () => current.copyWith(status: EcuScanStatus.present),
     );
+    _ref.read(busActivityProvider.notifier).pulseRx();
     state = [
       for (final e in state)
         if (e.id == ecuId) match else e,

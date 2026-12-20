@@ -446,6 +446,9 @@ class GlobalTestScreen extends ConsumerWidget {
                           ecu: ecu,
                           category: _ecuCategoryFor(ecu),
                           onTap: () => _openEcuWorkspace(ref, ecu),
+                          onScan: () => ref
+                              .read(ecuNodesProvider.notifier)
+                              .scanSingleEcu(ecu.id, force: true),
                         );
                       },
                     ),
@@ -461,11 +464,13 @@ class _BigComputerCard extends StatefulWidget {
   final EcuNode ecu;
   final String category;
   final VoidCallback onTap;
+  final VoidCallback onScan;
 
   const _BigComputerCard({
     required this.ecu,
     required this.category,
     required this.onTap,
+    required this.onScan,
   });
 
   @override
@@ -602,14 +607,48 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                   ),
                 ),
                 const SizedBox(height: 8),
-                Text(
-                  '${ecu.id} · ${widget.category} · $txHex/$rxHex',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  style: monoStyle(
-                    fontSize: 11,
-                    color: c.statusMuted,
-                  ),
+                Row(
+                  children: [
+                    Expanded(
+                      child: Text(
+                        '${ecu.id} · ${widget.category} · $txHex/$rxHex',
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: monoStyle(
+                          fontSize: 11,
+                          color: c.statusMuted,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 8),
+                    InkWell(
+                      borderRadius: BorderRadius.circular(6),
+                      onTap: isScanning ? null : widget.onScan,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
+                        ),
+                        decoration: BoxDecoration(
+                          color: c.surfaceInset,
+                          borderRadius: BorderRadius.circular(6),
+                          border: Border.all(color: c.borderSubtle),
+                        ),
+                        child: Text(
+                          isScanning
+                              ? 'Scanning...'
+                              : ecu.status == EcuScanStatus.pending
+                                  ? 'Scan'
+                                  : 'Rescan',
+                          style: TextStyle(
+                            fontSize: 11,
+                            fontWeight: FontWeight.w500,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
