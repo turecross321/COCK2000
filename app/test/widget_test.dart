@@ -61,6 +61,6 @@ void main() {
     await tester.pump(const Duration(milliseconds: 200));
 
     expect(find.text('Full Scan'), findsOneWidget);
-    expect(find.textContaining('All Computers'), findsOneWidget);
+    expect(find.text('Engine'), findsOneWidget);
   });
 }

@@ -8,7 +8,6 @@ import '../ecu_workspace/ecu_workspace_screen.dart';
 import 'bus_topology_painter.dart';
 
 final _isTopologyViewProvider = StateProvider<bool>((ref) => false);
-final _ecuCategoryFilterProvider = StateProvider<String>((ref) => 'ALL');
 
 String _ecuCategoryFor(EcuNode ecu) {
   final f = ecu.family.toLowerCase();
@@ -223,7 +222,6 @@ class GlobalTestScreen extends ConsumerWidget {
     final progress = ref.watch(globalTestProgressProvider);
     final selectedEcuId = ref.watch(selectedEcuIdProvider);
     final isTopology = ref.watch(_isTopologyViewProvider);
-    final selectedCategory = ref.watch(_ecuCategoryFilterProvider);
     final adapter = ref.watch(activeAdapterProvider);
     final vehicle = ref.watch(activeGarageVehicleProvider);
 
@@ -234,18 +232,6 @@ class GlobalTestScreen extends ConsumerWidget {
     final hasBeenScanned = scannedCount > 0;
     final ecusWithFaults = ecus.where((e) => e.dtcCount > 0).toList();
     final totalDtcs = ecus.fold<int>(0, (sum, e) => sum + e.dtcCount);
-
-    const categories = <String>[
-      'ALL',
-      'Powertrain',
-      'Chassis & Safety',
-      'Body & Comfort',
-      'Infotainment & Assist',
-    ];
-
-    final filteredEcus = selectedCategory == 'ALL'
-        ? ecus
-        : ecus.where((e) => _ecuCategoryFor(e) == selectedCategory).toList();
 
     // Cross-ECU Root-Cause Correlation
     _CorrelationMatch? correlation;
@@ -377,55 +363,6 @@ class GlobalTestScreen extends ConsumerWidget {
               ),
             ),
 
-            // Category selector strip
-            Padding(
-              padding: EdgeInsets.symmetric(horizontal: pad),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    for (final cat in categories) ...[
-                      InkWell(
-                        borderRadius: BorderRadius.circular(6),
-                        onTap: () => ref
-                            .read(_ecuCategoryFilterProvider.notifier)
-                            .state = cat,
-                        child: Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 11,
-                            vertical: 7,
-                          ),
-                          decoration: BoxDecoration(
-                            border: Border(
-                              bottom: BorderSide(
-                                color: selectedCategory == cat
-                                    ? wc.accentCobalt
-                                    : Colors.transparent,
-                                width: 2,
-                              ),
-                            ),
-                          ),
-                          child: Text(
-                            cat == 'ALL' ? 'All Computers (${ecus.length})' : cat,
-                            style: TextStyle(
-                              fontSize: 13,
-                              fontWeight: selectedCategory == cat
-                                  ? FontWeight.w600
-                                  : FontWeight.w500,
-                              color: selectedCategory == cat
-                                  ? wc.textPrimary
-                                  : wc.statusMuted,
-                            ),
-                          ),
-                        ),
-                      ),
-                      const SizedBox(width: 6),
-                    ],
-                  ],
-                ),
-              ),
-            ),
-
             if (isRunning)
               TweenAnimationBuilder<double>(
                 tween: Tween<double>(end: progress),
@@ -496,7 +433,7 @@ class GlobalTestScreen extends ConsumerWidget {
                     )
                   : GridView.builder(
                       padding: EdgeInsets.fromLTRB(pad, 18, pad, 28),
-                      itemCount: filteredEcus.length,
+                      itemCount: ecus.length,
                       gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
                         crossAxisCount: cols,
                         mainAxisSpacing: 14,
@@ -504,7 +441,7 @@ class GlobalTestScreen extends ConsumerWidget {
                         childAspectRatio: compact ? 1.85 : 1.55,
                       ),
                       itemBuilder: (context, index) {
-                        final ecu = filteredEcus[index];
+                        final ecu = ecus[index];
                         return _BigComputerCard(
                           ecu: ecu,
                           category: _ecuCategoryFor(ecu),
