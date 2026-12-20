@@ -37,6 +37,37 @@ final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
 final busMonitorOpenProvider = StateProvider<bool>((ref) => false);
 
 // ---------------------------------------------------------------------------
+// Linked AI Account State (Claude / Google Gemini / ChatGPT)
+// ---------------------------------------------------------------------------
+
+enum AiProviderKind { claude, google, chatgpt }
+
+@immutable
+class LinkedAiAccount {
+  final AiProviderKind provider;
+  final String displayName;
+  final String emailOrLabel;
+  final String? apiKeyOrToken;
+
+  const LinkedAiAccount({
+    required this.provider,
+    required this.displayName,
+    required this.emailOrLabel,
+    this.apiKeyOrToken,
+  });
+
+  String get shortLabel => switch (provider) {
+        AiProviderKind.claude => 'Claude',
+        AiProviderKind.google => 'Gemini',
+        AiProviderKind.chatgpt => 'ChatGPT',
+      };
+}
+
+/// Starts unlinked (`null`) so the AI screen prompts the user to link their
+/// Claude, Google, or ChatGPT account first.
+final linkedAiAccountProvider = StateProvider<LinkedAiAccount?>((ref) => null);
+
+// ---------------------------------------------------------------------------
 // PSA DAM / OPR / RPO Decoder
 // ---------------------------------------------------------------------------
 

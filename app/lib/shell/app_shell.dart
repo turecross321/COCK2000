@@ -168,6 +168,7 @@ class _TopDrilldownBar extends ConsumerWidget {
     final selectedEcu = ref.watch(selectedEcuProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
+    final linkedAi = ref.watch(linkedAiAccountProvider);
 
     final hasAdapter = adapter != null;
     final vColor = voltage == null
@@ -327,20 +328,47 @@ class _TopDrilldownBar extends ConsumerWidget {
 
           const SizedBox(width: 4),
 
-          IconButton(
-            tooltip: 'AI Co-Pilot',
-            visualDensity: VisualDensity.compact,
-            onPressed: () => go(
+          InkWell(
+            borderRadius: BorderRadius.circular(7),
+            onTap: () => go(
               destination == AppDestination.aiCopilot
                   ? AppDestination.garage
                   : AppDestination.aiCopilot,
             ),
-            icon: Icon(
-              Icons.auto_awesome_outlined,
-              size: 18,
-              color: destination == AppDestination.aiCopilot
-                  ? c.accentCobalt
-                  : c.textSecondary,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              decoration: BoxDecoration(
+                color: destination == AppDestination.aiCopilot
+                    ? c.surfaceInset
+                    : Colors.transparent,
+                borderRadius: BorderRadius.circular(7),
+              ),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.auto_awesome_outlined,
+                    size: 16,
+                    color: linkedAi != null ||
+                            destination == AppDestination.aiCopilot
+                        ? c.accentCobalt
+                        : c.textSecondary,
+                  ),
+                  if (!compact) ...[
+                    const SizedBox(width: 6),
+                    Text(
+                      linkedAi != null ? linkedAi.shortLabel : 'AI',
+                      style: TextStyle(
+                        fontSize: 12.5,
+                        fontWeight: FontWeight.w500,
+                        color: linkedAi != null
+                            ? c.textPrimary
+                            : c.textSecondary,
+                      ),
+                    ),
+                  ],
+                ],
+              ),
             ),
           ),
 
