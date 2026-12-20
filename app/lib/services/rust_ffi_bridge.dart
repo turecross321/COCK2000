@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:ffi';
 import 'dart:io';
+import 'dart:isolate';
 
 import 'package:flutter/foundation.dart' show kIsWeb;
 
@@ -31,6 +32,7 @@ class RustFfiBridge {
 
   static RustFfiBridge? tryLoad() {
     if (kIsWeb) return null;
+    if (Platform.environment['FLUTTER_TEST'] == 'true') return null;
     if (_instance != null) return _instance;
 
     final exeDir = File(Platform.resolvedExecutable).parent.path;
@@ -92,6 +94,20 @@ class RustFfiBridge {
       _freeCString(methodPtr);
       _freeCString(argsPtr);
     }
+  }
+
+  /// Runs [call] on a background Dart isolate so blocking USB / OBD I/O never
+  /// stalls the Flutter UI thread.
+  static Future<Map<String, dynamic>?> callAsync(
+    String method, [
+    Map<String, dynamic> args = const {},
+  ]) async {
+    if (kIsWeb || Platform.environment['FLUTTER_TEST'] == 'true') return null;
+    return Isolate.run(() {
+      final bridge = RustFfiBridge.tryLoad();
+      if (bridge == null) return null;
+      return bridge.call(method, args);
+    });
   }
 
   /// Finds any plugged-in ACTIA PSA USB device (VID `103a`) on Linux via sysfs

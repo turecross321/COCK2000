@@ -10,16 +10,17 @@ class GarageScreen extends ConsumerWidget {
   const GarageScreen({super.key});
 
   Future<void> _openAddCarPicker(BuildContext context, WidgetRef ref) async {
-    final picked = await showDialog<VehicleAsset>(
+    final picked = await showDialog<({VehicleAsset asset, String? vin})>(
       context: context,
       builder: (_) => const _AddCarPickerDialog(),
     );
     if (picked == null) return;
 
-    final created =
-        ref.read(garageVehiclesProvider.notifier).selectOrCreateFromAsset(picked);
+    final created = ref
+        .read(garageVehiclesProvider.notifier)
+        .selectOrCreateFromAsset(picked.asset, realVin: picked.vin);
     ref.read(activeGarageVehicleProvider.notifier).state = created;
-    ref.read(selectedVehicleAssetProvider.notifier).state = picked;
+    ref.read(selectedVehicleAssetProvider.notifier).state = picked.asset;
     ref.read(activeDestinationProvider.notifier).state =
         AppDestination.globalTest;
   }
@@ -36,6 +37,7 @@ class GarageScreen extends ConsumerWidget {
     final c = context.workshopColors;
     final garageVehicles = ref.watch(garageVehiclesProvider);
     final activeVehicle = ref.watch(activeGarageVehicleProvider);
+    final detectingCar = ref.watch(vehicleDetectingProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -124,7 +126,9 @@ class GarageScreen extends ConsumerWidget {
                             ),
                             const SizedBox(height: 6),
                             Text(
-                              'Connect an OBD adapter to detect your car automatically, or add one manually.',
+                              detectingCar
+                                  ? 'Checking OBD port for a connected car...'
+                                  : 'Connect an OBD adapter to detect your car automatically, or add one manually.',
                               textAlign: TextAlign.center,
                               style: Theme.of(context)
                                   .textTheme
@@ -427,6 +431,43 @@ class _AddCarPickerDialogState extends ConsumerState<_AddCarPickerDialog> {
     'Regional & Project',
   ];
 
+  bool _checkingCar = false;
+  String? _detectNote;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _tryAutoDetectCar());
+  }
+
+  Future<void> _tryAutoDetectCar() async {
+    final activeAdapter = ref.read(activeAdapterProvider);
+    if (activeAdapter == null) return;
+    if (!mounted) return;
+
+    setState(() {
+      _checkingCar = true;
+      _detectNote = null;
+    });
+
+    final detected = await ref
+        .read(discoveredAdaptersProvider.notifier)
+        .detectConnectedVehicle(autoSelect: false);
+    if (!mounted) return;
+
+    if (detected != null) {
+      // Automatically choose the detected car and close the picker!
+      Navigator.of(context).pop((asset: detected.asset, vin: detected.vin));
+      return;
+    }
+
+    setState(() {
+      _checkingCar = false;
+      _detectNote =
+          'No car detected on OBD port (is ignition on?) — choose your model below.';
+    });
+  }
+
   @override
   void dispose() {
     _searchController.dispose();
@@ -476,6 +517,66 @@ class _AddCarPickerDialogState extends ConsumerState<_AddCarPickerDialog> {
                 ],
               ),
             ),
+
+            if (_checkingCar || _detectNote != null)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 0, 20, 12),
+                child: Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 9,
+                  ),
+                  decoration: BoxDecoration(
+                    color: c.surfaceInset,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: c.borderSubtle),
+                  ),
+                  child: Row(
+                    children: [
+                      if (_checkingCar) ...[
+                        SizedBox(
+                          width: 14,
+                          height: 14,
+                          child: CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: c.accentCobalt,
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: Text(
+                            'Checking OBD port to auto-detect your car...',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ] else ...[
+                        Icon(
+                          Icons.info_outline_rounded,
+                          size: 16,
+                          color: c.textSecondary,
+                        ),
+                        const SizedBox(width: 8),
+                        Expanded(
+                          child: Text(
+                            _detectNote!,
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.textSecondary,
+                            ),
+                          ),
+                        ),
+                        TextButton(
+                          onPressed: _tryAutoDetectCar,
+                          child: const Text('Retry Detect'),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
 
             // Brand tabs + Search
             Padding(
@@ -694,7 +795,8 @@ class _AddCarPickerDialogState extends ConsumerState<_AddCarPickerDialog> {
                               return _FullBleedCatalogCard(
                                 asset: item,
                                 showBrand: _selectedBrand == 'ALL',
-                                onTap: () => Navigator.of(context).pop(item),
+                                onTap: () => Navigator.of(context)
+                                    .pop((asset: item, vin: null)),
                               );
                             },
                           ),

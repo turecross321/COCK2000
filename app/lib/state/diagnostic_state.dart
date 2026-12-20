@@ -307,15 +307,23 @@ class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
     }
   }
 
-  GarageVehicle selectOrCreateFromAsset(VehicleAsset asset) {
-    final existing = state.where(
-      (v) =>
-          v.imageAssetPath == asset.assetPath ||
-          (v.make.toUpperCase() == asset.brand.toUpperCase() &&
-              v.model.toLowerCase().contains(asset.modelName.toLowerCase())),
-    );
-    if (existing.isNotEmpty) {
-      return existing.first;
+  GarageVehicle selectOrCreateFromAsset(VehicleAsset asset, {String? realVin}) {
+    final cleanedVin = realVin?.trim().toUpperCase();
+    if (cleanedVin != null && cleanedVin.length >= 11) {
+      final byVin = state.where((v) => v.vin.toUpperCase() == cleanedVin);
+      if (byVin.isNotEmpty) {
+        return byVin.first;
+      }
+    } else {
+      final existing = state.where(
+        (v) =>
+            v.imageAssetPath == asset.assetPath ||
+            (v.make.toUpperCase() == asset.brand.toUpperCase() &&
+                v.model.toLowerCase().contains(asset.modelName.toLowerCase())),
+      );
+      if (existing.isNotEmpty) {
+        return existing.first;
+      }
     }
 
     final prefix = switch (asset.brand.toUpperCase()) {
@@ -330,19 +338,21 @@ class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
         .toUpperCase()
         .padRight(8, '0')
         .substring(0, 8);
-    final syntheticVin = '${prefix}000$suffix'.padRight(17, '9').substring(0, 17);
+    final resolvedVin = (cleanedVin != null && cleanedVin.length >= 11)
+        ? cleanedVin
+        : '${prefix}000$suffix'.padRight(17, '9').substring(0, 17);
 
     final created = GarageVehicle(
-      vin: syntheticVin,
+      vin: resolvedVin,
       make: asset.brand,
       model: asset.modelName,
       projectCode: asset.projectCode.isEmpty ? 'PSA' : asset.projectCode,
       architecture: asset.architecture,
-      damCode: '1184289',
+      damCode: '',
       imageAssetPath: asset.assetPath,
       lastScannedAt: DateTime.now(),
       lastDtcCount: 0,
-      mileageKm: 96400,
+      mileageKm: 0,
     );
     state = [created, ...state];
     return created;
@@ -499,11 +509,212 @@ const List<AdapterInfo> _defaultAdapters = [
 
 final adapterConnectionErrorProvider = StateProvider<String?>((ref) => null);
 
+/// Result of probing the OBD port for a connected vehicle's VIN.
+@immutable
+class DetectedVehicleResult {
+  final String vin;
+  final VehicleAsset asset;
+  final String summary;
+
+  const DetectedVehicleResult({
+    required this.vin,
+    required this.asset,
+    required this.summary,
+  });
+}
+
+final vehicleDetectingProvider = StateProvider<bool>((ref) => false);
+final lastDetectedVehicleProvider =
+    StateProvider<DetectedVehicleResult?>((ref) => null);
+
+/// Matches a 17-character PSA / Stellantis VIN (WMI + VDS) to the closest
+/// original DiagBox vehicle asset from [catalog].
+VehicleAsset matchVehicleAssetFromVin(
+  String rawVin,
+  List<VehicleAsset> catalog,
+) {
+  final vin = rawVin.trim().toUpperCase();
+  final wmi = vin.length >= 3 ? vin.substring(0, 3) : '';
+  final vds2 = vin.length >= 5 ? vin.substring(3, 5) : '';
+
+  final brand = switch (wmi) {
+    'VF3' || 'VR3' => 'PEUGEOT',
+    'VF7' || 'VR7' => 'CITROEN',
+    'VR1' => 'DS',
+    'VXK' || 'W0V' || 'W0L' => 'OPEL',
+    _ => 'PEUGEOT',
+  };
+
+  // Common PSA/Stellantis VDS model prefixes (positions 4-5 of VIN).
+  const peugeotVds = <String, String>{
+    '1A': '106', '1C': '106',
+    'PM': '107', 'PN': '107',
+    'PS': '108',
+    '2A': '206', '2C': '206', '2E': '206', '2H': '206', '2J': '206', '2K': '206', '2S': '206',
+    'WA': '207', 'WC': '207', 'WD': '207', 'WK': '207', 'WM': '207',
+    'CA': '208', 'CC': '208', 'CR': '208', 'UB': '208', 'UH': '208',
+    '7A': '306', '7B': '306', '7C': '306', '7D': '306', '7E': '306',
+    '3A': '307', '3B': '307', '3C': '307', '3E': '307', '3H': '307',
+    '4A': '308', '4C': '308', '4E': '308', '4H': '308',
+    'LB': '308 T9', 'LC': '308 T9', 'LH': '308 T9', 'LR': '308 T9',
+    '8B': '406', '8C': '406', '8F': '406',
+    '6C': '407', '6D': '407', '6E': '407',
+    '8D': '508', '8E': '508', 'FB': '508', 'FC': '508',
+    'CU': '2008', 'UD': '2008',
+    '0U': '3008', 'MC': '3008', 'MJ': '3008', 'MR': '3008',
+    '0A': '5008', '0E': '5008',
+    '9D': '607', '9U': '607',
+    '5F': 'Partner', '7J': 'Partner', 'GB': 'Partner', 'GC': 'Partner',
+  };
+
+  const citroenVds = <String, String>{
+    'PM': 'C1', 'PN': 'C1', 'PS': 'C1',
+    'JM': 'C2',
+    'FC': 'C3', 'SC': 'C3', 'SX': 'C3', 'SH': 'C3',
+    'LA': 'C4', 'LC': 'C4', 'NC': 'C4', 'UD': 'C4', 'UA': 'C4', '3D': 'C4',
+    'DC': 'C5', 'DE': 'C5', 'RC': 'C5', 'RE': 'C5', 'RD': 'C5', 'RW': 'C5',
+    'TD': 'C6',
+    'EB': 'C8',
+    'N1': 'Xsara', 'N2': 'Xsara', 'CH': 'Xsara',
+    'MF': 'Berlingo', 'GJ': 'Berlingo', '7J': 'Berlingo',
+  };
+
+  const dsVds = <String, String>{
+    'SA': 'DS 3', 'SB': 'DS 3',
+    'NX': 'DS 4',
+    'KF': 'DS 5',
+    'J4': 'DS 7',
+  };
+
+  const opelVds = <String, String>{
+    'UP': 'Corsa',
+    'US': 'Mokka',
+  };
+
+  final modelHint = switch (brand) {
+    'PEUGEOT' => peugeotVds[vds2],
+    'CITROEN' => citroenVds[vds2],
+    'DS' => dsVds[vds2],
+    'OPEL' => opelVds[vds2],
+    _ => null,
+  };
+
+  final pool = catalog.isNotEmpty ? catalog : _fallbackVehicleAssets;
+  final brandPool = pool.where((a) => a.brand.toUpperCase() == brand).toList();
+  final searchPool = brandPool.isNotEmpty ? brandPool : pool;
+
+  if (modelHint != null) {
+    final hintLower = modelHint.toLowerCase();
+    // Exact or starts-with match first
+    for (final a in searchPool) {
+      final m = a.modelName.toLowerCase();
+      if (m == hintLower || m.startsWith('$hintLower ') || m.startsWith('$hintLower(')) {
+        return a;
+      }
+    }
+    for (final a in searchPool) {
+      if (a.modelName.toLowerCase().contains(hintLower)) {
+        return a;
+      }
+    }
+  }
+
+  return searchPool.first;
+}
+
 class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
   final Ref _ref;
 
   DiscoveredAdaptersNotifier(this._ref)
-      : super(_initialAdapters(_ref.read(fakeDataModeProvider)));
+      : super(_initialAdapters(_ref.read(fakeDataModeProvider))) {
+    if (!_ref.read(fakeDataModeProvider) && state.isNotEmpty) {
+      Future.microtask(_autoConnectBestAdapter);
+    }
+  }
+
+  Future<void> _autoConnectBestAdapter() async {
+    if (!mounted) return;
+    if (state.any((a) => a.isConnected)) return;
+    if (state.isEmpty) return;
+
+    // Prefer dedicated ACTIA PSA USB adapter, then SocketCAN, then first found.
+    final best = state.firstWhere(
+      (a) => a.transport == AdapterTransport.actiaUsb,
+      orElse: () => state.firstWhere(
+        (a) => a.transport == AdapterTransport.socketCan,
+        orElse: () => state.first,
+      ),
+    );
+
+    final ok = await connect(best.id);
+    if (!ok || !mounted) return;
+
+    // Move straight to Garage if still on the initial Adapter Hub screen.
+    if (_ref.read(activeDestinationProvider) == AppDestination.adapterHub) {
+      _ref.read(activeDestinationProvider.notifier).state = AppDestination.garage;
+    }
+
+    // Automatically check if a car is plugged into the OBD port and add/select it.
+    await detectConnectedVehicle(autoSelect: true);
+  }
+
+  /// Probes the connected adapter for a vehicle VIN via UDS/KWP and matches it
+  /// against the OG DiagBox vehicle catalog. Returns `null` if no car responds.
+  Future<DetectedVehicleResult?> detectConnectedVehicle({
+    bool autoSelect = false,
+  }) async {
+    final active = state.cast<AdapterInfo?>().firstWhere(
+          (a) => a?.isConnected == true,
+          orElse: () => null,
+        );
+    if (active == null) return null;
+
+    _ref.read(vehicleDetectingProvider.notifier).state = true;
+    try {
+      String? vin;
+      if (active.transport == AdapterTransport.mock) {
+        await Future<void>.delayed(const Duration(milliseconds: 250));
+        vin = 'VF34C9HZH9S123456';
+      } else {
+        final res = await RustFfiBridge.callAsync('read_vin');
+        if (res != null && res['ok'] == true && res['data'] is String) {
+          final candidate = (res['data'] as String).trim().toUpperCase();
+          if (candidate.length >= 11) {
+            vin = candidate;
+          }
+        }
+      }
+
+      if (vin == null || !mounted) return null;
+
+      final catalog = await _ref.read(vehicleAssetsProvider.future);
+      if (!mounted) return null;
+
+      final matched = matchVehicleAssetFromVin(vin, catalog);
+      final result = DetectedVehicleResult(
+        vin: vin,
+        asset: matched,
+        summary: '${matched.brand} ${matched.modelName} ($vin)',
+      );
+      _ref.read(lastDetectedVehicleProvider.notifier).state = result;
+
+      if (autoSelect) {
+        final created = _ref
+            .read(garageVehiclesProvider.notifier)
+            .selectOrCreateFromAsset(matched, realVin: vin);
+        _ref.read(activeGarageVehicleProvider.notifier).state = created;
+        _ref.read(selectedVehicleAssetProvider.notifier).state = matched;
+      }
+
+      return result;
+    } catch (_) {
+      return null;
+    } finally {
+      if (mounted) {
+        _ref.read(vehicleDetectingProvider.notifier).state = false;
+      }
+    }
+  }
 
   static List<AdapterInfo> _initialAdapters(bool fakeData) {
     if (fakeData) {
@@ -612,12 +823,12 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
     return found;
   }
 
-  Future<void> connect(String adapterId) async {
+  Future<bool> connect(String adapterId) async {
     final target = state.cast<AdapterInfo?>().firstWhere(
           (a) => a?.id == adapterId,
           orElse: () => null,
         );
-    if (target == null) return;
+    if (target == null) return false;
 
     _ref.read(adapterConnectionErrorProvider.notifier).state = null;
 
@@ -627,11 +838,10 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
     String? errorMsg;
 
     if (target.transport != AdapterTransport.mock) {
-      final ffi = RustFfiBridge.tryLoad();
-      if (ffi == null) {
+      var res = await RustFfiBridge.callAsync('connect_adapter', {'uri': target.uri});
+      if (res == null) {
         errorMsg = 'Native Rust VCI library (libpp2000_ffi) could not be loaded.';
       } else {
-        var res = ffi.call('connect_adapter', {'uri': target.uri});
         final initialErr = res['error']?.toString() ?? '';
         final isPermDenied = res['ok'] != true &&
             target.transport == AdapterTransport.actiaUsb &&
@@ -642,11 +852,11 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
         if (isPermDenied) {
           final granted = await RustFfiBridge.grantLinuxActiaUsbAccess();
           if (granted) {
-            res = ffi.call('connect_adapter', {'uri': target.uri});
+            res = await RustFfiBridge.callAsync('connect_adapter', {'uri': target.uri});
           }
         }
 
-        if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
+        if (res != null && res['ok'] == true && res['data'] is Map<String, dynamic>) {
           final data = res['data'] as Map<String, dynamic>;
           final n = data['name'] as String?;
           if (n != null && n.isNotEmpty) liveName = n;
@@ -664,10 +874,12 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
                 target.capabilities.maxIsotpPayload,
           );
         } else {
-          errorMsg = res['error']?.toString() ?? 'Failed to open adapter';
+          errorMsg = res?['error']?.toString() ?? 'Failed to open adapter';
         }
       }
     }
+
+    if (!mounted) return false;
 
     if (errorMsg != null) {
       _ref.read(adapterConnectionErrorProvider.notifier).state = errorMsg;
@@ -683,7 +895,7 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
               decodedNote: errorMsg,
             ),
           );
-      return;
+      return false;
     }
 
     state = [
@@ -722,6 +934,7 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
                 : 'Connected (${connected.firmwareVersion})',
           ),
         );
+    return true;
   }
 
   void disconnect() {
@@ -774,6 +987,9 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
             rssiDbm: a.rssiDbm,
           ),
       ];
+      if (activeUri == null && state.isNotEmpty) {
+        await _autoConnectBestAdapter();
+      }
     } else {
       await Future<void>.delayed(const Duration(milliseconds: 350));
     }
@@ -1150,9 +1366,8 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
 
     final adapter = _ref.read(activeAdapterProvider);
     if (adapter != null && adapter.transport != AdapterTransport.mock) {
-      final ffi = RustFfiBridge.tryLoad();
-      if (ffi != null) {
-        final res = ffi.call('read_dtcs_json', {'ecu_id': ecuId});
+      final res = await RustFfiBridge.callAsync('read_dtcs_json', {'ecu_id': ecuId});
+      if (res != null) {
         if (!mounted) return;
         _ref.read(busActivityProvider.notifier).pulseRx();
         if (res['ok'] == true && res['data'] is List) {
@@ -1235,13 +1450,12 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
 
     // Real hardware path via Rust FFI
     if (adapter != null && adapter.transport != AdapterTransport.mock) {
-      final ffi = RustFfiBridge.tryLoad();
-      if (ffi != null) {
-        state = [
-          for (final e in state) e.copyWith(status: EcuScanStatus.scanning),
-        ];
-        _ref.read(busActivityProvider.notifier).pulseTx();
-        final res = ffi.call('run_global_test_json');
+      state = [
+        for (final e in state) e.copyWith(status: EcuScanStatus.scanning),
+      ];
+      _ref.read(busActivityProvider.notifier).pulseTx();
+      final res = await RustFfiBridge.callAsync('run_global_test_json');
+      if (res != null) {
         if (!mounted) return;
         _ref.read(busActivityProvider.notifier).pulseRx();
 
