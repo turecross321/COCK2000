@@ -20,7 +20,9 @@ pub const CMD_LOAD_68K_CONFIG: u8 = 0x05;
 pub const CMD_RESET_BOOTLOADER: u8 = 0x07;
 pub const CMD_VOLTMETER_LEGACY: u8 = 0x0B;
 pub const CMD_SET_SPEED: u8 = 0x11;
+pub const CMD_LAUNCH_APPLI: u8 = 0x12;
 pub const CMD_LOAD_PRO_BINARY: u8 = 0x16;
+pub const CMD_CAN_BUS_CTRL: u8 = 0x40;
 pub const CMD_PIC_READ_BANNER: u8 = 0x58;
 pub const CMD_PIC_VOLTMETER: u8 = 0x59;
 pub const CMD_PIC_RELAY: u8 = 0x60;
@@ -101,9 +103,9 @@ pub fn cmd_echo(data: &[u8]) -> SuperPcCommand {
 pub fn cmd_load_68k_protocol(table: &[u8]) -> SuperPcCommand {
     SuperPcCommand::new(
         CMD_LOAD_68K_PROTOCOL,
-        0x00,
+        0xAA,
         table.to_vec(),
-        Duration::from_millis(100),
+        Duration::from_millis(5000),
     )
 }
 
@@ -111,19 +113,40 @@ pub fn cmd_load_68k_protocol(table: &[u8]) -> SuperPcCommand {
 pub fn cmd_load_68k_config(table: &[u8]) -> SuperPcCommand {
     SuperPcCommand::new(
         CMD_LOAD_68K_CONFIG,
-        0x00,
+        0xAA,
         table.to_vec(),
-        Duration::from_millis(100),
+        Duration::from_millis(5000),
     )
+}
+
+/// Build `SUPER.PC` `0x12` — launch `APPLI_XS_Fuji_` application firmware from `BOOT1_PSA_XS__`.
+pub fn cmd_launch_appli() -> SuperPcCommand {
+    SuperPcCommand::new(
+        CMD_LAUNCH_APPLI,
+        0xAA,
+        Vec::new(),
+        Duration::from_millis(2000),
+    )
+}
+
+/// Build `SUPER.PC` `0x40` — engage/release CAN bus relays (`C02` pins 6/14 or `C01` pins 3/8),
+/// matching `VCIAccess.dll` `0x10005b60` / `appli.com` `0xFC1326`.
+pub fn cmd_can_bus_ctrl(pins: CanPinPair, enable: bool) -> SuperPcCommand {
+    let state = if enable { 0x03 } else { 0x01 };
+    let payload = match pins {
+        CanPinPair::Pins3And8 => vec![0x01, 0x68, 0x02, 0x06, 0x03, state],
+        _ => vec![0x01, 0xA8, 0x02, 0x02, 0x03, state],
+    };
+    SuperPcCommand::new(CMD_CAN_BUS_CTRL, 0xAA, payload, Duration::from_millis(4000))
 }
 
 /// Build `SUPER.PC` `0x16` — load binary `.pro` TLV protocol descriptor.
 pub fn cmd_load_pro_binary(tlv: &[u8]) -> SuperPcCommand {
     SuperPcCommand::new(
         CMD_LOAD_PRO_BINARY,
-        0x00,
+        0xAA,
         tlv.to_vec(),
-        Duration::from_millis(100),
+        Duration::from_millis(5000),
     )
 }
 
@@ -137,14 +160,23 @@ pub fn cmd_read_voltmeter() -> SuperPcCommand {
     )
 }
 
-/// Build `SUPER.PC` `0x59` — read PIC16F voltmeter (battery / OBD pin 16 voltage).
+/// Build `SUPER.PC` `0x59` — read PIC16F voltmeter (channel `0x00` = +VBAT on OBD pin 16).
 pub fn cmd_pic_voltmeter() -> SuperPcCommand {
     SuperPcCommand::new(
         CMD_PIC_VOLTMETER,
-        0x00,
-        vec![16], // OBD-II pin 16 (+VBAT)
+        0xAA,
+        vec![0x00],
         Duration::from_millis(300),
     )
+}
+
+/// Parse a 2-byte big-endian PIC16F ADC response from `SUPER.PC` `0x59` (`V = raw / 45.0`).
+pub fn parse_pic_voltmeter_response(payload: &[u8]) -> Result<f32, HalError> {
+    if payload.len() >= 2 {
+        let raw = u16::from_be_bytes([payload[0], payload[1]]);
+        return Ok(f32::from(raw) / 45.0);
+    }
+    Err(HalError::Protocol("empty PIC voltmeter response".into()))
 }
 
 /// Build `SUPER.PC` `0x60` — switch PIC16F OBD-II relay multiplexer for K-Line and optional L-Line.
@@ -203,46 +235,233 @@ pub fn parse_voltmeter_response(payload: &[u8]) -> Result<f32, HalError> {
         .map_err(|e| HalError::Protocol(format!("invalid voltmeter payload {:?}: {}", trimmed, e)))
 }
 
+/// Build a 28-byte ASCII `C_*.68K` config descriptor for CAN (`C02`=pins 6/14, `C01`=pins 3/8,
+/// `C04`=pins 1/9; `C2`=500k, `C1`=250k, `C0`=125k, `C3`=1000k, `C4`=50k).
+pub fn build_68k_config_can_with_pins(channel: u8, baud: u32, pins: CanPinPair) -> Vec<u8> {
+    let pin_code = match pins {
+        CanPinPair::Pins6And14 => "C02",
+        CanPinPair::Pins3And8 => "C01",
+        CanPinPair::Custom(1, 9) => "C04",
+        CanPinPair::Custom(3, 11) => "C03",
+        CanPinPair::Custom(_, _) => "C02",
+    };
+    let baud_code = match baud {
+        1_000_000 => "C3",
+        500_000 => "C2",
+        250_000 => "C1",
+        125_000 => "C0",
+        50_000 => "C4",
+        _ => "C2",
+    };
+    format!("{:02X}0104{}+1KL{}NXX0000000000", channel, pin_code, baud_code).into_bytes()
+}
+
 /// Build a 28-byte ASCII `C_*.68K` config descriptor for CAN (`C02`=500k, `C01`=250k, `C03`=125k).
 pub fn build_68k_config_can(channel: u8, baud: u32) -> Vec<u8> {
-    let code = match baud {
-        500_000 => "C02",
-        250_000 => "C01",
-        125_000 => "C03",
-        _ => "C02",
+    let pins = match baud {
+        250_000 | 125_000 => CanPinPair::Pins3And8,
+        _ => CanPinPair::Pins6And14,
     };
-    format!("{:02X}0102{}+3KLC2NXX0000000000", channel, code).into_bytes()
+    build_68k_config_can_with_pins(channel, baud, pins)
+}
+
+/// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2 with exact OBD pin routing.
+pub fn build_68k_config_kline_with_pin(channel: u8, k_pin: u8, proto_code: &str) -> Vec<u8> {
+    let pin_code = match k_pin {
+        7 => "K10",
+        1 => "K40",
+        2 => "K02",
+        3 => "K41",
+        6 => "K08",
+        8 => "K42",
+        9 => "K43",
+        10 => "K14",
+        11 => "K44",
+        12 => "K45",
+        13 => "K46",
+        14 => "K19",
+        _ => "K10",
+    };
+    let proto = if proto_code.len() == 2 {
+        proto_code
+    } else {
+        "K1"
+    };
+    format!("{:02X}0104{}+1KL{}NXX0000000000", channel, pin_code, proto).into_bytes()
 }
 
 /// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2.
 pub fn build_68k_config_kline(channel: u8) -> Vec<u8> {
-    format!("{:02X}0104K--+1KL--NXX0000000000", channel).into_bytes()
+    build_68k_config_kline_with_pin(channel, 7, "K1")
 }
 
-/// Build a minimal 45-byte ASCII `.68K` timing record for K-Line / PSA2 initialization.
-pub fn build_68k_kline_table(baud: u32, init: KLineInit) -> Vec<u8> {
-    let mut table = Vec::new();
-    let push_rec = |buf: &mut Vec<u8>, text: &str| {
-        let mut rec = [b' '; 45];
-        let bytes = text.as_bytes();
-        let n = bytes.len().min(45);
-        rec[..n].copy_from_slice(&bytes[..n]);
-        buf.extend_from_slice(&rec);
-    };
+/// Build the exact 106-byte `P_CanUds.pro` binary descriptor accepted by `APPLI_XS_Fuji_ V4.4.0`
+/// via `SUPER.PC 0x16`, patched with the target `tx_id`, `rx_id`, and `pad_frames` flag.
+pub fn build_can_uds_pro(tx_id: u32, rx_id: u32, extended_id: bool, pad_frames: bool) -> Vec<u8> {
+    let mut b = Vec::with_capacity(112);
+    // Timers: T[0]=250, T[1]=10, T[2]=25, T[3]=250, T[4]=0, T[5]=250, T[9]=10, T[10]=5000, T[12]=0
+    for (id, ms) in [
+        (0u8, 250u16),
+        (1, 10),
+        (2, 25),
+        (3, 250),
+        (4, 0),
+        (5, 250),
+        (9, 10),
+        (10, 5000),
+        (12, 0),
+    ] {
+        b.push(TLV_TAG_TIMER);
+        b.push(id);
+        b.extend_from_slice(&ms.to_le_bytes());
+    }
+    if extended_id {
+        // 29-bit extended CAN IDs (Q tags)
+        b.push(TLV_TAG_CAN_ID_29);
+        b.push(0);
+        b.extend_from_slice(&0u32.to_le_bytes());
+        b.push(TLV_TAG_CAN_ID_29);
+        b.push(1);
+        b.extend_from_slice(&(tx_id & 0x1FFF_FFFF).to_le_bytes());
+        b.push(TLV_TAG_CAN_ID_29);
+        b.push(2);
+        b.extend_from_slice(&(rx_id & 0x1FFF_FFFF).to_le_bytes());
+        b.push(TLV_TAG_FLAG);
+        b.push(0);
+        b.extend_from_slice(&1u16.to_le_bytes());
+    } else {
+        // 11-bit standard CAN IDs (P[0]=0, P[1]=TX, P[2]=RX)
+        b.push(TLV_TAG_CAN_ID_11);
+        b.push(0);
+        b.extend_from_slice(&0u16.to_le_bytes());
+        b.push(TLV_TAG_CAN_ID_11);
+        b.push(1);
+        b.extend_from_slice(&((tx_id as u16) & 0x07FF).to_le_bytes());
+        b.push(TLV_TAG_CAN_ID_11);
+        b.push(2);
+        b.extend_from_slice(&((rx_id as u16) & 0x07FF).to_le_bytes());
+    }
+    // Feature flags: f[1]=0, f[3]=padding, f[4..6]=0x0048
+    for (id, val) in [
+        (1u8, 0u16),
+        (3, u16::from(pad_frames)),
+        (4, 0x0048),
+        (5, 0x0048),
+        (6, 0x0048),
+    ] {
+        b.push(TLV_TAG_FLAG);
+        b.push(id);
+        b.extend_from_slice(&val.to_le_bytes());
+    }
+    // Command definitions (exact P_CanUds.pro trailer):
+    // CU cmd=0x01 [V 00 FF 00, R 00 FF 00]
+    b.extend_from_slice(&[
+        0x43, 0x55, 0x00, 0x00, 0x01, 0x00, 0x56, 0x00, 0xFF, 0x00, 0x52, 0x00, 0xFF, 0x00,
+    ]);
+    // CT cmd=0x03 [V 00 FF 00, R 00 FF 00]
+    b.extend_from_slice(&[
+        0x43, 0x54, 0x00, 0x00, 0x03, 0x00, 0x56, 0x00, 0xFF, 0x00, 0x52, 0x00, 0xFF, 0x00,
+    ]);
+    // CU cmd=0xFF [V 00 FF 00]
+    b.extend_from_slice(&[0x43, 0x55, 0x00, 0x00, 0xFF, 0x00, 0x56, 0x00, 0xFF, 0x00]);
+    b
+}
+
+/// Exact 40x45-byte (1800 B) `P_5B.68K` table for ISO 14230 / ISO 9141-2 5-baud slow init
+/// (`0xDD 0x01 [addr]` -> key bytes, `0xDD 0x02 [addr, 0xF1, ...req]` -> KWP2000 response).
+const P_5B_68K_TEMPLATE: &str = concat!(
+    "WDD011   60Mm-N------------------------------",
+    "WDD011  300MM-N------------------------------",
+    "WDD012    5Mm-N------------------------------",
+    "WDD012   20MM-N------------------------------",
+    "WDD013    0Mm-N------------------------------",
+    "WDD013   20MM-N------------------------------",
+    "WDD014   25Mm-N------------------------------",
+    "WDD014   50MM-N------------------------------",
+    "WDD015  300Mm-N------------------------------",
+    "WDD015    5SM-N------------------------------",
+    "PDD011    0Mm-N------------------------------",
+    "PDD011   10MM-N------------------------------",
+    "PDD011    0Mm-E------------------------------",
+    "PDD011   20MM-E------------------------------",
+    "PDD012    1Mm-N------------------------------",
+    "PDD012  250MM-N------------------------------",
+    "PDD012    0Mm-E------------------------------",
+    "PDD012    1SM-E------------------------------",
+    "PDD013    0Mm-N------------------------------",
+    "PDD013   10MM-N------------------------------",
+    "PDD013    0Mm-E------------------------------",
+    "PDD013    5SM-E------------------------------",
+    "PDD014    5Mm-N------------------------------",
+    "PDD014    5SM-N------------------------------",
+    "PDD014    0Mm-E------------------------------",
+    "PDD014   20MM-E------------------------------",
+    "CDD01---------1-E--1  1 -181N    5-----------",
+    "CDD01-----------R-------1181N10400--------1--",
+    "CDD01-----------R---  2 -181N10400-----------",
+    "HDD02-----------E80------181N10400-----------",
+    "TDD02-----------E--1  1 -181N10400-----------",
+    "SDD02-----------E--1  2 -181N10400-----------",
+    "DDD02-----------E--1  3+-181N10400-----------",
+    "-DD02---------1-R--------181N10400--------1--",
+    "HDD03-----------E80------181N10400-----------",
+    "TDD03-----------EXX------181N10400-----------",
+    "SDD03-----------EF1------181N10400-----------",
+    "DDD03-----------E--1-----181N10400-----------",
+    "-DD03---------1-R--------181N10400--------1--",
+    "-DDFF--------------1-------------------------",
+);
+
+/// Exact 35x45-byte (1575 B) `P_FAST.68K` table for ISO 14230-2 KWP2000 Fast Init (25ms/25ms).
+const P_FAST_68K_TEMPLATE: &str = concat!(
+    "WDD015  300Mm-N------------------------------",
+    "PDD011    5Mm-N------------------------------",
+    "PDD011   10MM-N------------------------------",
+    "PDD011    2Mm-E------------------------------",
+    "PDD011   20MM-E------------------------------",
+    "PDD012    1Mm-N------------------------------",
+    "PDD012  250MM-N------------------------------",
+    "PDD012    0Mm-E------------------------------",
+    "PDD012    1SM-E------------------------------",
+    "PDD013    1Mm-N------------------------------",
+    "PDD013    5SM-N------------------------------",
+    "PDD013    0Mm-E------------------------------",
+    "PDD013    5SM-E------------------------------",
+    "PDD014    5Mm-N------------------------------",
+    "PDD014   10MM-N------------------------------",
+    "PDD014    0Mm-E------------------------------",
+    "PDD014   20MM-E------------------------------",
+    "CDD01-   47MW--------------------------------",
+    "CDD01-   24M0--------------------------------",
+    "HDD01-----------E81------181N10400-----------",
+    "TDD01-----------E--1  1 -181N10400-----------",
+    "SDD01-----------E--1  2 -181N10400-----------",
+    "DDD01-----------E81------181N10400-----------",
+    "-DD01---------1-R--------181N10400--------1--",
+    "HDD02-----------E80------181N10400-----------",
+    "TDD02-----------E--1  1 -181N10400-----------",
+    "SDD02-----------E--1  2 -181N10400-----------",
+    "DDD02-----------E--1  3+-181N10400-----------",
+    "-DD02---------1-R--------181N10400--------1--",
+    "HDD03-----------E80------181N10400-----------",
+    "TDD03-----------EXX------181N10400-----------",
+    "SDD03-----------EF1------181N10400-----------",
+    "DDD03-----------E--1-----181N10400-----------",
+    "-DD03---------1-R--------181N10400--------1--",
+    "-DDFF--------------1-------------------------",
+);
+
+/// Build the exact verified `.68K` timing/init protocol table for K-Line / PSA2.
+pub fn build_68k_kline_table(_baud: u32, init: KLineInit) -> Vec<u8> {
     match init {
         KLineInit::Slow5Baud { address } => {
-            push_rec(&mut table, &format!("181N    5 ADDR={:02X}", address));
-            push_rec(&mut table, &format!("181N{:>5} W1=300M W2=20M W4=25M", baud));
+            let hex_addr = format!("{:02X}", address);
+            P_5B_68K_TEMPLATE.replace("XX", &hex_addr).into_bytes()
         }
-        KLineInit::FastInit => {
-            push_rec(&mut table, &format!("181N{:>5} FAST 25M/25M HDR=81", baud));
-            push_rec(&mut table, "P1=20M P2=50M P3=55M P4=5M");
-        }
-        KLineInit::None => {
-            push_rec(&mut table, &format!("181N{:>5} NOINIT", baud));
+        KLineInit::FastInit | KLineInit::None => {
+            P_FAST_68K_TEMPLATE.replace("XX", "10").into_bytes()
         }
     }
-    table
 }
 
 /// Decoded entry in a `.pro` binary TLV protocol descriptor.

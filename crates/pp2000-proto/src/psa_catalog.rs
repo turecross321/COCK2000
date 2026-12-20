@@ -1,7 +1,7 @@
 use crate::error::NRC_SERVICE_NOT_SUPPORTED;
 use crate::kwp2000;
 use crate::uds::{self, DtcRecord};
-use pp2000_hal::traits::{BusConfig, CanPinPair, DiagnosticChannel, HalError};
+use pp2000_hal::traits::{BusConfig, CanPinPair, DiagnosticChannel, HalError, KLineInit};
 use serde::{Deserialize, Serialize};
 use tracing::{debug, warn};
 
@@ -31,17 +31,103 @@ pub struct PsaEcuTarget {
 }
 
 impl PsaEcuTarget {
-    /// Convert this target into a `BusConfig::CanIsoTp`.
+    /// Convert this target into a `BusConfig` (`CanIsoTp` for CAN ECUs, `KLineKwp` for K-Line ECUs).
     pub fn bus_config(&self) -> BusConfig {
-        BusConfig::CanIsoTp {
-            baud: self.baud,
-            pins: self.pins,
-            tx_id: self.tx_id,
-            rx_id: self.rx_id,
-            extended_id: false,
-            pad_frames: self.pad_frames,
+        match self.protocol {
+            EcuProtocol::Kwp2000KLine => {
+                let (pin, l_pin) = match self.pins {
+                    CanPinPair::Custom(k, 0) => (k, None),
+                    CanPinPair::Custom(k, l) => (k, Some(l)),
+                    _ => (7, Some(15)),
+                };
+                let target_addr = (self.tx_id & 0xFF) as u8;
+                let init = if self.pad_frames {
+                    KLineInit::FastInit
+                } else {
+                    KLineInit::Slow5Baud {
+                        address: target_addr,
+                    }
+                };
+                BusConfig::KLineKwp {
+                    pin,
+                    l_pin,
+                    init,
+                    baud: self.baud,
+                    target_addr,
+                    source_addr: 0xF1,
+                }
+            }
+            EcuProtocol::Uds | EcuProtocol::Kwp2000Can => BusConfig::CanIsoTp {
+                baud: self.baud,
+                pins: self.pins,
+                tx_id: self.tx_id,
+                rx_id: self.rx_id,
+                extended_id: false,
+                pad_frames: self.pad_frames,
+            },
         }
     }
+}
+
+/// Built-in catalog of multiplexed K-Line PSA ECUs (Peugeot 206 MUX, 307 VAN, 406, Partner, etc.).
+pub fn psa_kline_catalog() -> Vec<PsaEcuTarget> {
+    vec![
+        PsaEcuTarget {
+            id: "ECM_KLINE".into(),
+            name: "Engine ECU (K-Line Pin 7 · 5-Baud KWP2000)".into(),
+            family: "Powertrain".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x10,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(7, 15),
+            baud: 10_400,
+            pad_frames: false, // Slow5Baud
+        },
+        PsaEcuTarget {
+            id: "BSI_KLINE".into(),
+            name: "BSI Multiplexed (K-Line Pin 11)".into(),
+            family: "Body / Gateway".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0xC0,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0),
+            baud: 10_400,
+            pad_frames: false,
+        },
+        PsaEcuTarget {
+            id: "ABS_KLINE".into(),
+            name: "ABS / ESP (K-Line Pin 12)".into(),
+            family: "Chassis".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x28,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(12, 0),
+            baud: 10_400,
+            pad_frames: false,
+        },
+        PsaEcuTarget {
+            id: "AIRBAG_KLINE".into(),
+            name: "Airbag / Pretensioners (K-Line Pin 13)".into(),
+            family: "Safety".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x58,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(13, 0),
+            baud: 10_400,
+            pad_frames: false,
+        },
+        PsaEcuTarget {
+            id: "BVA_KLINE".into(),
+            name: "Automatic Gearbox AL4 (K-Line Pin 3)".into(),
+            family: "Powertrain".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x18,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(3, 0),
+            baud: 10_400,
+            pad_frames: false,
+        },
+    ]
 }
 
 /// Built-in catalog of well-known Peugeot/Citroën CAN 2004 (KWP2000-on-CAN) & CAN 2010 (UDS) ECUs.

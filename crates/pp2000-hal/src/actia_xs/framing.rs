@@ -192,27 +192,21 @@ impl ActiaHeader {
     }
 
     /// Decode a contiguous application frame into `(ActiaHeader, payload)`.
+    ///
+    /// On real ACTIA Evolution XS hardware, RX headers echo the TX payload length at
+    /// `0x02..0x04` and write the RX payload length at `0x0C..0x0E`, while Phase 3 USB
+    /// framing already delimits the exact reassembled frame length.
     pub fn decode_frame(buf: &[u8]) -> Result<(Self, Vec<u8>), HalError> {
         let mut hdr = Self::from_bytes(buf)?;
-        // Real ACTIA RX headers often place the response payload length at offset 0x0C..0x0E
-        // (leaving 0x02..0x04 as 0). Use all remaining bytes when 0x02..0x04 is 0.
-        let payload = if hdr.payload_len == 0 && buf.len() > ACTIA_HEADER_SIZE {
-            let rx_len = buf.len() - ACTIA_HEADER_SIZE;
-            hdr.payload_len = rx_len as u16;
-            buf[ACTIA_HEADER_SIZE..].to_vec()
+        let avail = buf.len() - ACTIA_HEADER_SIZE;
+        let rx_len_0c = usize::from(u16::from_le_bytes([buf[0x0C], buf[0x0D]]));
+        let payload_len = if rx_len_0c > 0 && rx_len_0c <= avail {
+            rx_len_0c
         } else {
-            let expected_total = ACTIA_HEADER_SIZE + usize::from(hdr.payload_len);
-            if buf.len() < expected_total {
-                return Err(HalError::Protocol(format!(
-                    "ACTIA frame truncated: header declares {} payload bytes (total {}), got {} bytes",
-                    hdr.payload_len,
-                    expected_total,
-                    buf.len()
-                )));
-            }
-            buf[ACTIA_HEADER_SIZE..expected_total].to_vec()
+            avail
         };
-        Ok((hdr, payload))
+        hdr.payload_len = payload_len as u16;
+        Ok((hdr, buf[ACTIA_HEADER_SIZE..ACTIA_HEADER_SIZE + payload_len].to_vec()))
     }
 }
 
@@ -281,24 +275,38 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
     };
 
     // Phase 1: 0x40 ('@') chunked send in <= 251-byte chunks, reading ACK after each chunk.
+    // Matches VCommUsb_UMDF.dll (0x18000348b..0x1800034c5): retry up to 3 times on 0x15 NAK.
     let chunks = encode_send_chunks(dev_type, &app_frame);
     for pkt in &chunks {
-        let rem = remaining()?;
-        let written = transport.bulk_out(pkt, rem).await?;
-        if written != pkt.len() {
-            return Err(HalError::Protocol(format!(
-                "short USB bulk-OUT write: wrote {} of {} bytes",
-                written,
-                pkt.len()
-            )));
-        }
-        let rem = remaining()?;
-        let ack = transport.bulk_in(64, rem).await?;
-        if ack.is_empty() || ack[0] == BYTE_NAK {
-            return Err(HalError::Protocol(format!(
-                "ACTIA VCI rejected Phase 1 chunk (NAK): {:02X?}",
-                ack
-            )));
+        let mut retries = 0u8;
+        loop {
+            let rem = remaining()?;
+            let written = transport.bulk_out(pkt, rem).await?;
+            if written != pkt.len() {
+                return Err(HalError::Protocol(format!(
+                    "short USB bulk-OUT write: wrote {} of {} bytes",
+                    written,
+                    pkt.len()
+                )));
+            }
+            let rem = remaining()?;
+            let ack = transport.bulk_in(64, rem).await?;
+            if ack.first().copied() == Some(BYTE_NAK) {
+                retries += 1;
+                if retries <= 3 {
+                    continue;
+                }
+                return Err(HalError::Protocol(format!(
+                    "ACTIA VCI rejected Phase 1 chunk after {} retries (NAK): {:02X?}",
+                    retries, ack
+                )));
+            }
+            if ack.is_empty() {
+                return Err(HalError::Protocol(
+                    "ACTIA VCI returned empty Phase 1 ACK".into(),
+                ));
+            }
+            break;
         }
     }
 

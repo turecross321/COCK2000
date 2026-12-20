@@ -1015,6 +1015,31 @@ final activeAdapterProvider = Provider<AdapterInfo?>((ref) {
 // ---------------------------------------------------------------------------
 
 final batteryVoltageProvider = StreamProvider<double>((ref) async* {
+  final fakeData = ref.read(fakeDataModeProvider);
+  if (!fakeData) {
+    final active = ref.read(activeAdapterProvider);
+    if (active != null && active.transport != AdapterTransport.mock) {
+      final res = await RustFfiBridge.callAsync('connection_status');
+      final v = (res?['data']?['battery_voltage'] as num?)?.toDouble();
+      if (v != null && v > 0) {
+        yield double.parse(v.toStringAsFixed(2));
+      }
+    }
+    await for (final _ in Stream<void>.periodic(const Duration(seconds: 3))) {
+      final a = ref.read(activeAdapterProvider);
+      if (a != null && a.transport != AdapterTransport.mock) {
+        // Don't contend with an active scan on the single-owner VCI bus.
+        if (ref.read(globalTestRunningProvider)) continue;
+        final res = await RustFfiBridge.callAsync('connection_status');
+        final v = (res?['data']?['battery_voltage'] as num?)?.toDouble();
+        if (v != null && v > 0) {
+          yield double.parse(v.toStringAsFixed(2));
+        }
+      }
+    }
+    return;
+  }
+
   yield 12.6;
   var tick = 0;
   await for (final _ in Stream<void>.periodic(const Duration(milliseconds: 1200))) {
@@ -1366,41 +1391,48 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
 
     final adapter = _ref.read(activeAdapterProvider);
     if (adapter != null && adapter.transport != AdapterTransport.mock) {
-      final res = await RustFfiBridge.callAsync('read_dtcs_json', {'ecu_id': ecuId});
-      if (res != null) {
+      final rustIds = _rustCatalogIdsForUiEcu(ecuId);
+      List<dynamic>? foundDtcs;
+      String? lastErr;
+      for (final rid in rustIds) {
+        final res = await RustFfiBridge.callAsync('read_dtcs_json', {'ecu_id': rid});
         if (!mounted) return;
-        _ref.read(busActivityProvider.notifier).pulseRx();
-        if (res['ok'] == true && res['data'] is List) {
-          final dtcs = _parseDtcList(res['data'] as List, ecuId);
-          state = [
-            for (final e in state)
-              if (e.id == ecuId)
-                e.copyWith(status: EcuScanStatus.present, dtcs: dtcs)
-              else
-                e,
-          ];
-        } else {
-          final err = res['error']?.toString() ?? 'No response';
-          _ref.read(busLogsProvider.notifier).addFrame(
-                BusLogFrame(
-                  timestamp: DateTime.now(),
-                  direction: 'RX',
-                  layer: 'ACTIA',
-                  channel: ecuId,
-                  payloadHex: 'ERR',
-                  decodedNote: err,
-                ),
-              );
-          state = [
-            for (final e in state)
-              if (e.id == ecuId)
-                e.copyWith(status: EcuScanStatus.absent, dtcs: const [])
-              else
-                e,
-          ];
+        if (res != null && res['ok'] == true && res['data'] is List) {
+          foundDtcs = res['data'] as List;
+          break;
         }
-        return;
+        lastErr = res?['error']?.toString();
       }
+      _ref.read(busActivityProvider.notifier).pulseRx();
+      if (foundDtcs != null) {
+        final dtcs = _parseDtcList(foundDtcs, ecuId);
+        state = [
+          for (final e in state)
+            if (e.id == ecuId)
+              e.copyWith(status: EcuScanStatus.present, dtcs: dtcs)
+            else
+              e,
+        ];
+      } else {
+        _ref.read(busLogsProvider.notifier).addFrame(
+              BusLogFrame(
+                timestamp: DateTime.now(),
+                direction: 'RX',
+                layer: 'ACTIA',
+                channel: ecuId,
+                payloadHex: 'ERR',
+                decodedNote: lastErr ?? 'No response',
+              ),
+            );
+        state = [
+          for (final e in state)
+            if (e.id == ecuId)
+              e.copyWith(status: EcuScanStatus.absent, dtcs: const [])
+            else
+              e,
+        ];
+      }
+      return;
     }
 
     await Future<void>.delayed(const Duration(milliseconds: 240));
@@ -1416,6 +1448,42 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       for (final e in state)
         if (e.id == ecuId) match else e,
     ];
+  }
+
+  static List<String> _rustCatalogIdsForUiEcu(String uiId) => switch (uiId) {
+        'EDC16C34' => const ['ECM_UDS', 'ECM_KWP', 'ECM_KLINE'],
+        'BSI2004' => const ['BSI', 'BSI_KLINE'],
+        'ESP81' => const ['ABS_CAN2004', 'ABS_CAN2010', 'ABS_KLINE'],
+        'RBG_AUTOLIV' => const ['AIRBAG', 'AIRBAG_KLINE'],
+        'BVA_AM6' => const ['TCM', 'BVA_KLINE'],
+        'DAE_GEP' => const ['DAE'],
+        'CLIM_REG' => const ['CLIM'],
+        'COMBINE' => const ['COMBINE'],
+        'RD4_RADIO' => const ['RADIO'],
+        'EMF_C' => const ['EMF'],
+        'AAS_PARK' => const ['AAS'],
+        'BSR_TRAILER' => const ['BSR'],
+        _ => [uiId],
+      };
+
+  static String? _formatPsaIdentification(dynamic rawIdent) {
+    if (rawIdent == null) return null;
+    if (rawIdent is String && rawIdent.isNotEmpty) return rawIdent;
+    if (rawIdent is List && rawIdent.isNotEmpty) {
+      final bytes = rawIdent.whereType<num>().map((n) => n.toInt() & 0xFF).toList();
+      if (bytes.isEmpty) return null;
+      final hex = bytes
+          .map((b) => b.toRadixString(16).toUpperCase().padLeft(2, '0'))
+          .join();
+      // PSA KWP2000 21 80 identification: [HW 5 bytes][00 02][SW 5 bytes]...
+      if (bytes.length >= 12 && bytes[0] == 0x96) {
+        final hw = hex.substring(0, 10);
+        final sw = hex.substring(14, 24);
+        return 'PSA HW $hw · SW $sw';
+      }
+      return 'ID $hex';
+    }
+    return null;
   }
 
   static List<DtcItem> _parseDtcList(List<dynamic> rawList, String ecuId) {
@@ -1465,25 +1533,38 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
           final byId = <String, Map<String, dynamic>>{};
           for (final item in results) {
             if (item is Map<String, dynamic>) {
-              final id = item['ecu_id']?.toString();
+              final target = item['target'] as Map<String, dynamic>?;
+              final id = target?['id']?.toString() ?? item['ecu_id']?.toString();
               if (id != null) byId[id] = item;
             }
           }
           state = [
             for (final ecu in state)
-              if (byId.containsKey(ecu.id))
-                ecu.copyWith(
-                  status: byId[ecu.id]!['present'] == true
-                      ? EcuScanStatus.present
-                      : EcuScanStatus.absent,
-                  identification: byId[ecu.id]!['identification']?.toString(),
-                  dtcs: _parseDtcList(
-                    (byId[ecu.id]!['dtcs'] as List?) ?? const [],
-                    ecu.id,
-                  ),
-                )
-              else
-                ecu.copyWith(status: EcuScanStatus.absent, dtcs: const []),
+              () {
+                Map<String, dynamic>? matched;
+                for (final rid in _rustCatalogIdsForUiEcu(ecu.id)) {
+                  final candidate = byId[rid];
+                  if (candidate != null) {
+                    if (candidate['responded'] == true || candidate['present'] == true) {
+                      matched = candidate;
+                      break;
+                    }
+                    matched ??= candidate;
+                  }
+                }
+                if (matched != null &&
+                    (matched['responded'] == true || matched['present'] == true)) {
+                  return ecu.copyWith(
+                    status: EcuScanStatus.present,
+                    identification: _formatPsaIdentification(matched['identification']),
+                    dtcs: _parseDtcList(
+                      (matched['dtcs'] as List?) ?? const [],
+                      ecu.id,
+                    ),
+                  );
+                }
+                return ecu.copyWith(status: EcuScanStatus.absent, dtcs: const []);
+              }(),
           ];
         } else {
           final err = res['error']?.toString() ?? 'Global Test failed';

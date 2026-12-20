@@ -46,6 +46,7 @@ pub struct ActiaXsChannel<T: ActiaBulkTransport> {
     capabilities: AdapterCapabilities,
     active_channel: Option<u8>,
     active_bus: Option<BusConfig>,
+    kline_addrs: Option<(u8, u8)>,
 }
 
 impl ActiaXsChannel<NusbBulkTransport> {
@@ -75,9 +76,21 @@ impl<T: ActiaBulkTransport> ActiaXsChannel<T> {
             },
             active_channel: None,
             active_bus: None,
+            kline_addrs: None,
         };
 
-        let ver = channel.query_firmware_version().await?;
+        let mut ver = channel.query_firmware_version().await?;
+        // Real ACTIA XS Evolution boots into BOOT1_PSA_XS__ (reported as "ACTIA/V1.0/...")
+        // until SUPER.PC 0x12 launches APPLI_XS_Fuji_ ("ACTIA/V4.4/...").
+        if ver.starts_with("ACTIA/V1.") || ver.to_ascii_uppercase().contains("BOOT") {
+            let _ = channel.send_super_pc(&super_pc::cmd_launch_appli()).await;
+            tokio::time::sleep(Duration::from_millis(200)).await;
+            if let Ok(appli_ver) = channel.query_firmware_version().await {
+                if !appli_ver.is_empty() {
+                    ver = appli_ver;
+                }
+            }
+        }
         if !ver.is_empty() {
             channel.capabilities.firmware_version = ver;
         }
@@ -97,7 +110,8 @@ impl<T: ActiaBulkTransport> ActiaXsChannel<T> {
         let (hdr, payload) =
             framing::transceive_frame(&mut self.transport, &cmd.header, &cmd.payload, cmd.timeout)
                 .await?;
-        if hdr.firm_status != 0x00 && hdr.firm_status != 0x01 {
+        // Per appli.com & GestComm.dll: 0x00/0x01 = OK with data, 0x03 = OK with 0 data bytes.
+        if !matches!(hdr.firm_status, 0x00 | 0x01 | 0x03) {
             return Err(HalError::Adapter(format!(
                 "VCI firmware error RL_StatusFirm=0x{:02X} for SUPER.PC cmd 0x{:02X}",
                 hdr.firm_status, cmd.header.cmd_code
@@ -130,52 +144,98 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 extended_id,
                 pad_frames,
             } => {
-                // 1. Switch PIC16F relay multiplexer to the requested CAN pin pair (6/14 or 3/8).
-                let relay_cmd = super_pc::cmd_set_can_relays(*pins);
-                self.send_super_pc(&relay_cmd).await?;
+                // 1. Engage CAN bus relays (`SUPER.PC` 0x40: C02=6/14, C01=3/8).
+                // Ignore non-fatal status on mocks/older firmware.
+                let _ = self
+                    .send_super_pc(&super_pc::cmd_can_bus_ctrl(*pins, true))
+                    .await;
 
-                // 2. Load 28-byte ASCII config descriptor (`SUPER.PC` 0x05).
-                let cfg_68k = super_pc::build_68k_config_can(super_pc::CHANNEL_CAN, *baud);
+                // 2. Load 28-byte ASCII config descriptor (`SUPER.PC` 0x05 — configures pin mux & baud).
+                let cfg_68k =
+                    super_pc::build_68k_config_can_with_pins(super_pc::CHANNEL_CAN, *baud, *pins);
                 self.send_super_pc(&super_pc::cmd_load_68k_config(&cfg_68k))
                     .await?;
 
-                // 3. Load `.pro` binary TLV protocol descriptor (`SUPER.PC` 0x16).
-                let tlv = super_pc::ProTlvBuilder::for_can(
-                    *baud,
-                    *tx_id,
-                    *rx_id,
-                    *extended_id,
-                    *pad_frames,
-                )?
-                .build();
+                // 3. Load exact 106-byte `P_CanUds.pro` binary TLV protocol descriptor (`SUPER.PC` 0x16).
+                let tlv =
+                    super_pc::build_can_uds_pro(*tx_id, *rx_id, *extended_id, *pad_frames);
                 self.send_super_pc(&super_pc::cmd_load_pro_binary(&tlv))
                     .await?;
 
                 self.active_channel = Some(super_pc::CHANNEL_CAN);
                 self.active_bus = Some(cfg);
+                self.kline_addrs = None;
                 Ok(())
             }
             BusConfig::KLineKwp {
                 pin,
-                l_pin,
                 init,
                 baud,
+                target_addr,
+                source_addr,
                 ..
             } => {
-                // 1. Switch PIC16F relay multiplexer to K-Line pin (+ optional L-Line).
-                self.send_super_pc(&super_pc::cmd_set_relays(*pin, *l_pin))
-                    .await?;
-
-                // 2. Load K-Line config descriptor (`SUPER.PC` 0x05).
-                let cfg_68k = super_pc::build_68k_config_kline(super_pc::CHANNEL_KLINE);
+                // 1. Load 28-byte K-Line config descriptor (`SUPER.PC` 0x05 — automatically routes K/L relays).
+                let cfg_68k =
+                    super_pc::build_68k_config_kline_with_pin(super_pc::CHANNEL_KLINE, *pin, "K1");
                 self.send_super_pc(&super_pc::cmd_load_68k_config(&cfg_68k))
                     .await?;
 
-                // 3. Load `.68K` timing/init protocol table (`SUPER.PC` 0x04).
+                // 2. Load `.68K` timing/init protocol table (`SUPER.PC` 0x04).
                 let table = super_pc::build_68k_kline_table(*baud, *init);
                 self.send_super_pc(&super_pc::cmd_load_68k_protocol(&table))
                     .await?;
 
+                // 3. Perform K-Line wakeup/init (`0xDD 0x01`) for Slow5Baud or FastInit.
+                match *init {
+                    KLineInit::Slow5Baud { address } => {
+                        let init_hdr = ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 1, 0xAA);
+                        let (resp_hdr, _resp) = framing::transceive_frame(
+                            &mut self.transport,
+                            &init_hdr,
+                            &[address],
+                            Duration::from_millis(4000),
+                        )
+                        .await?;
+                        if matches!(
+                            resp_hdr.firm_status,
+                            0x04 | 0x65 | 0x81 | 0x82 | 0xD1 | 0xD4 | 0xD8 | 0xDA
+                        ) {
+                            return Err(HalError::Timeout(Duration::from_millis(4000)));
+                        }
+                        if !matches!(resp_hdr.firm_status, 0x00 | 0x01 | 0x03) {
+                            return Err(HalError::Adapter(format!(
+                                "K-Line 5-baud init failed with RL_StatusFirm=0x{:02X}",
+                                resp_hdr.firm_status
+                            )));
+                        }
+                    }
+                    KLineInit::FastInit => {
+                        let init_hdr = ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 2, 0xAA);
+                        let (resp_hdr, _resp) = framing::transceive_frame(
+                            &mut self.transport,
+                            &init_hdr,
+                            &[*target_addr, *source_addr],
+                            Duration::from_millis(2000),
+                        )
+                        .await?;
+                        if matches!(
+                            resp_hdr.firm_status,
+                            0x04 | 0x65 | 0x81 | 0x82 | 0xD1 | 0xD4 | 0xD8 | 0xDA
+                        ) {
+                            return Err(HalError::Timeout(Duration::from_millis(2000)));
+                        }
+                        if !matches!(resp_hdr.firm_status, 0x00 | 0x01 | 0x03) {
+                            return Err(HalError::Adapter(format!(
+                                "K-Line Fast Init failed with RL_StatusFirm=0x{:02X}",
+                                resp_hdr.firm_status
+                            )));
+                        }
+                    }
+                    KLineInit::None => {}
+                }
+
+                self.kline_addrs = Some((*target_addr, *source_addr));
                 self.active_channel = Some(super_pc::CHANNEL_KLINE);
                 self.active_bus = Some(cfg);
                 Ok(())
@@ -185,10 +245,8 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 baud,
                 target_addr,
             } => {
-                self.send_super_pc(&super_pc::cmd_set_relays(*pin, None))
-                    .await?;
-
-                let cfg_68k = super_pc::build_68k_config_kline(super_pc::CHANNEL_KLINE);
+                let cfg_68k =
+                    super_pc::build_68k_config_kline_with_pin(super_pc::CHANNEL_KLINE, *pin, "PS");
                 self.send_super_pc(&super_pc::cmd_load_68k_config(&cfg_68k))
                     .await?;
 
@@ -222,19 +280,54 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                 MAX_PAYLOAD_SIZE
             )));
         }
-        let header = ActiaHeader::new(ch, CMD_ECU_TRANSCEIVE, request.len() as u16, 0x00);
-        let (resp_hdr, resp_payload) =
-            framing::transceive_frame(&mut self.transport, &header, request, timeout).await?;
-        if resp_hdr.firm_status != 0x00 && resp_hdr.firm_status != 0x01 {
+        let (cmd_code, wire_req): (u8, Vec<u8>) = if ch == super_pc::CHANNEL_KLINE {
+            if let Some((target, source)) = self.kline_addrs {
+                let mut buf = Vec::with_capacity(2 + request.len());
+                buf.push(target);
+                buf.push(source);
+                buf.extend_from_slice(request);
+                (0x02, buf)
+            } else {
+                (CMD_ECU_TRANSCEIVE, request.to_vec())
+            }
+        } else {
+            (CMD_ECU_TRANSCEIVE, request.to_vec())
+        };
+
+        let header = ActiaHeader::new(ch, cmd_code, wire_req.len() as u16, 0xAA);
+        let (resp_hdr, mut resp_payload) =
+            framing::transceive_frame(&mut self.transport, &header, &wire_req, timeout).await?;
+        if matches!(
+            resp_hdr.firm_status,
+            0x04 | 0x65 | 0x81 | 0x82 | 0xD1 | 0xD4 | 0xD8 | 0xDA
+        ) {
+            return Err(HalError::Timeout(timeout));
+        }
+        if !matches!(resp_hdr.firm_status, 0x00 | 0x01 | 0x03) {
             return Err(HalError::Adapter(format!(
                 "ECU transceive failed with RL_StatusFirm=0x{:02X}",
                 resp_hdr.firm_status
             )));
         }
+        // Strip the 5-byte Actia K-Line RX wrapper `[0x01, addr, len_lo, len_hi, 0x05]`
+        // observed on real APPLI_XS_Fuji_ V4.4.0 KWP2000 responses.
+        if ch == super_pc::CHANNEL_KLINE
+            && resp_payload.len() > 5
+            && resp_payload[0] == 0x01
+            && resp_payload[4] == 0x05
+        {
+            resp_payload = resp_payload[5..].to_vec();
+        }
         Ok(resp_payload)
     }
 
     async fn read_battery_voltage(&mut self) -> Result<Option<f32>, HalError> {
+        // Prefer calibrated PIC16F voltmeter (`SUPER.PC` 0x59 ch 0 -> raw_be / 45.0).
+        if let Ok((_hdr, payload)) = self.send_super_pc(&super_pc::cmd_pic_voltmeter()).await {
+            if let Ok(volts) = super_pc::parse_pic_voltmeter_response(&payload) {
+                return Ok(Some(volts));
+            }
+        }
         let cmd = super_pc::cmd_read_voltmeter();
         let (_hdr, payload) = self.send_super_pc(&cmd).await?;
         let volts = super_pc::parse_voltmeter_response(&payload)?;
@@ -242,6 +335,11 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
     }
 
     async fn close_bus(&mut self) -> Result<(), HalError> {
+        if let Some(BusConfig::CanIsoTp { pins, .. }) = self.active_bus {
+            let _ = self
+                .send_super_pc(&super_pc::cmd_can_bus_ctrl(pins, false))
+                .await;
+        }
         self.active_channel = None;
         self.active_bus = None;
         Ok(())
@@ -477,9 +575,13 @@ mod tests {
                         vec![0x7F, req_payload.first().copied().unwrap_or(0), 0x11]
                     }
                 }
-                (super_pc::CHANNEL_KLINE, CMD_ECU_TRANSCEIVE) => {
-                    // Simulate KWP2000 StartDiagnosticSession 10 81 -> 50 81
-                    vec![0x50, 0x81]
+                (super_pc::CHANNEL_KLINE, 0x01) => {
+                    // Simulate K-Line Fast Init / 5-baud init key bytes
+                    vec![0x01, 0x10, 0x02, 0x00, 0x05, 0xD0, 0x8F]
+                }
+                (super_pc::CHANNEL_KLINE, 0x02) => {
+                    // Simulate KWP2000 StartDiagnosticSession 10 81 -> 5-byte Actia wrapper + 50 81
+                    vec![0x01, 0x10, 0x02, 0x00, 0x05, 0x50, 0x81]
                 }
                 _ => Vec::new(),
             };
@@ -563,15 +665,16 @@ mod tests {
             cmds,
             vec![
                 (0x00, 0xFF), // firmware version on init
-                (0x00, 0x0B), // voltmeter
-                (0x00, 0x60), // CAN relay mux (pins 3/8)
+                (0x00, 0x59), // PIC voltmeter (falls back to 0x0B on mock)
+                (0x00, 0x0B), // legacy voltmeter fallback
+                (0x00, 0x40), // CAN bus relay control (pins 3/8 ON)
                 (0x00, 0x05), // load CAN .68K config
                 (0x00, 0x16), // load CAN .pro TLV
                 (0xFF, 0x01), // CAN ECU transceive
-                (0x00, 0x60), // K-Line relay mux (pin 11)
-                (0x00, 0x05), // load K-Line .68K config
+                (0x00, 0x05), // load K-Line .68K config (auto-routes pin 11)
                 (0x00, 0x04), // load K-Line .68K protocol table
-                (0xDD, 0x01), // K-Line ECU transceive
+                (0xDD, 0x01), // K-Line Fast Init / 5-baud init
+                (0xDD, 0x02), // K-Line ECU WriteAndRead transceive
             ]
         );
     }

@@ -18,7 +18,8 @@ use pp2000_hal::stn_elm::StnElmChannel;
 use pp2000_hal::tcp_stream::TcpByteStream;
 use pp2000_hal::traits::{AdapterCapabilities, DiagnosticChannel};
 use pp2000_proto::psa_catalog::{
-    psa_can_catalog, run_global_test, EcuProtocol, GlobalTestResult, PsaEcuTarget,
+    psa_can_catalog, psa_kline_catalog, run_global_test, EcuProtocol, GlobalTestResult,
+    PsaEcuTarget,
 };
 use pp2000_proto::session::EcuSession;
 use pp2000_proto::uds::DtcRecord;
@@ -671,7 +672,7 @@ impl VciActor {
         let ch = self.channel.as_deref_mut().ok_or(CoreError::NotConnected)?;
         let catalog = psa_can_catalog();
 
-        // Try ECM_UDS first, then BSI.
+        // 1. Try ECM_UDS (HS-CAN 500k pins 6/14), then BSI (HS-CAN 500k pins 6/14).
         for candidate_id in ["ECM_UDS", "BSI"] {
             if let Some(target) = catalog.iter().find(|t| t.id == candidate_id) {
                 if let Ok(mut session) = EcuSession::connect(ch, target).await {
@@ -690,6 +691,63 @@ impl VciActor {
                 }
             }
         }
+
+        // 2. Try PSA DIAG-CAN pins 3/8 (AEE2004 / CAN 2004 BSI at 500k and 250k).
+        if ch.capabilities().supports_ls_can_pins_3_8 {
+            if let Some(bsi_base) = catalog.iter().find(|t| t.id == "BSI") {
+                for baud in [500_000u32, 250_000] {
+                    let mut target = bsi_base.clone();
+                    target.pins = pp2000_hal::CanPinPair::Pins3And8;
+                    target.baud = baud;
+                    if let Ok(mut session) = EcuSession::connect(ch, &target).await {
+                        let vin_res = session.read_vin().await;
+                        let _ = ch.close_bus().await;
+                        if let Ok(vin) = vin_res {
+                            self.push_log(
+                                BusDirection::Info,
+                                Some(format!("BSI_3_8_{baud}")),
+                                Some(target.rx_id),
+                                hex::encode_upper(vin.as_bytes()),
+                                Some(format!("VIN read (pins 3/8 {baud}): {vin}")),
+                            );
+                            return Ok(vin);
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3. Fallback: standard OBD-II Mode 09 PID 02 on HS-CAN 500k (0x7DF -> 0x7E8).
+        let obd_cfg = pp2000_hal::BusConfig::CanIsoTp {
+            baud: 500_000,
+            pins: pp2000_hal::CanPinPair::Pins6And14,
+            tx_id: 0x7DF,
+            rx_id: 0x7E8,
+            extended_id: false,
+            pad_frames: true,
+        };
+        if ch.open_bus(obd_cfg).await.is_ok() {
+            let resp = ch.transceive(&[0x09, 0x02], Duration::from_millis(1200)).await;
+            let _ = ch.close_bus().await;
+            if let Ok(bytes) = resp {
+                // Positive response: 49 02 01 <17 ASCII VIN bytes>
+                if bytes.len() >= 20 && bytes[0] == 0x49 && bytes[1] == 0x02 {
+                    let vin_bytes = &bytes[3..20];
+                    if vin_bytes.iter().all(|b| b.is_ascii_alphanumeric()) {
+                        let vin = String::from_utf8_lossy(vin_bytes).to_string();
+                        self.push_log(
+                            BusDirection::Info,
+                            Some("OBD2".into()),
+                            Some(0x7E8),
+                            hex::encode_upper(vin.as_bytes()),
+                            Some(format!("VIN read (OBD2 Mode 09): {vin}")),
+                        );
+                        return Ok(vin);
+                    }
+                }
+            }
+        }
+
         Err(CoreError::Proto(
             pp2000_proto::ProtoError::UnexpectedResponse("unable to read VIN from ECM or BSI".into()),
         ))
@@ -700,6 +758,7 @@ impl VciActor {
         targets: Option<Vec<PsaEcuTarget>>,
         event_tx: mpsc::Sender<ScanEvent>,
     ) {
+        let auto_kline_fallback = targets.is_none();
         let targets = targets.unwrap_or_else(psa_can_catalog);
         let total = targets.len();
         let _ = event_tx.send(ScanEvent::Started { total_ecus: total }).await;
@@ -755,6 +814,54 @@ impl VciActor {
                     })
                     .await;
                 all_results.push(res);
+            }
+        }
+
+        // If no CAN ECUs responded and the adapter supports K-Line (e.g. Peugeot 206 MUX,
+        // 307 VAN, 406), automatically sweep the multiplexed K-Line ECU catalog!
+        let any_can_responded = all_results.iter().any(|r| r.responded);
+        let supports_kline = self
+            .channel
+            .as_deref()
+            .map(|c| c.capabilities().supports_kline_pin7)
+            .unwrap_or(false);
+        if auto_kline_fallback && !any_can_responded && supports_kline && !event_tx.is_closed() {
+            let kline_targets = psa_kline_catalog();
+            let k_total = kline_targets.len();
+            for (k_idx, target) in kline_targets.iter().enumerate() {
+                if event_tx.is_closed() {
+                    break;
+                }
+                let Some(ch) = self.channel.as_deref_mut() else {
+                    break;
+                };
+                let mut single = run_global_test(ch, std::slice::from_ref(target)).await;
+                if let Some(res) = single.pop() {
+                    if res.responded {
+                        self.push_log(
+                            BusDirection::Rx,
+                            Some(target.id.clone()),
+                            Some(target.rx_id),
+                            res.identification
+                                .as_deref()
+                                .map(hex::encode_upper)
+                                .unwrap_or_default(),
+                            Some(format!(
+                                "Present (K-Line {:?}), {} DTC(s)",
+                                res.detected_protocol,
+                                res.dtcs.len()
+                            )),
+                        );
+                    }
+                    let _ = event_tx
+                        .send(ScanEvent::EcuResult {
+                            index: total + k_idx,
+                            total: total + k_total,
+                            result: res.clone(),
+                        })
+                        .await;
+                    all_results.push(res);
+                }
             }
         }
 
@@ -960,6 +1067,7 @@ fn find_ecu_target(ecu_id: &str) -> Result<PsaEcuTarget, CoreError> {
     let norm = ecu_id.trim();
     psa_can_catalog()
         .into_iter()
+        .chain(psa_kline_catalog())
         .find(|t| t.id.eq_ignore_ascii_case(norm))
         .ok_or_else(|| CoreError::EcuNotFound(norm.to_string()))
 }
