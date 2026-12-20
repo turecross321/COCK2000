@@ -171,6 +171,20 @@ pub fn discover_adapters() -> Vec<DiscoveredAdapter> {
     adapters
 }
 
+/// A single real-time sensor reading decoded directly from an ECU or adapter voltmeter.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct LivePidReading {
+    pub id: String,
+    pub ecu_id: String,
+    pub name: String,
+    pub did_hex: String,
+    pub unit: String,
+    pub value: f64,
+    pub min_nominal: f64,
+    pub max_nominal: f64,
+    pub raw_hex: String,
+}
+
 enum CoordinatorCommand {
     Connect {
         uri: String,
@@ -187,6 +201,11 @@ enum CoordinatorCommand {
     },
     ReadVin {
         reply: oneshot::Sender<Result<String, CoreError>>,
+    },
+    ReadLivePids {
+        ecu_id: Option<String>,
+        bus_mode: Option<String>,
+        reply: oneshot::Sender<Result<Vec<LivePidReading>, CoreError>>,
     },
     StartGlobalTest {
         targets: Option<Vec<PsaEcuTarget>>,
@@ -286,6 +305,23 @@ impl VciCoordinator {
         let (tx, rx) = oneshot::channel();
         self.cmd_tx
             .send(CoordinatorCommand::ReadVin { reply: tx })
+            .await
+            .map_err(|_| CoreError::ChannelClosed)?;
+        rx.await.map_err(|_| CoreError::ChannelClosed)?
+    }
+
+    pub async fn read_live_pids(
+        &self,
+        ecu_id: Option<String>,
+        bus_mode: Option<String>,
+    ) -> Result<Vec<LivePidReading>, CoreError> {
+        let (tx, rx) = oneshot::channel();
+        self.cmd_tx
+            .send(CoordinatorCommand::ReadLivePids {
+                ecu_id,
+                bus_mode,
+                reply: tx,
+            })
             .await
             .map_err(|_| CoreError::ChannelClosed)?;
         rx.await.map_err(|_| CoreError::ChannelClosed)?
@@ -561,6 +597,15 @@ impl VciActor {
                 let res = self.read_vin_impl().await;
                 let _ = reply.send(res);
             }
+            CoordinatorCommand::ReadLivePids {
+                ecu_id,
+                bus_mode,
+                reply,
+            } => {
+                self.live_session = None;
+                let res = self.read_live_pids_impl(ecu_id, bus_mode).await;
+                let _ = reply.send(res);
+            }
             CoordinatorCommand::StartGlobalTest {
                 targets,
                 event_tx,
@@ -788,6 +833,119 @@ impl VciActor {
         Err(CoreError::Proto(
             pp2000_proto::ProtoError::UnexpectedResponse("unable to read VIN from ECM or BSI".into()),
         ))
+    }
+
+    async fn read_live_pids_impl(
+        &mut self,
+        ecu_id: Option<String>,
+        bus_mode: Option<String>,
+    ) -> Result<Vec<LivePidReading>, CoreError> {
+        let ch = self.channel.as_mut().ok_or(CoreError::NotConnected)?;
+        let mut readings = Vec::new();
+
+        // Always include real adapter battery voltage if available.
+        if let Ok(Some(vbat)) = ch.read_battery_voltage().await {
+            let v = (vbat as f64 * 100.0).round() / 100.0;
+            readings.push(LivePidReading {
+                id: "battery_voltage".into(),
+                ecu_id: "ECM".into(),
+                name: "Battery Voltage (+BAT)".into(),
+                did_hex: "0x59".into(),
+                unit: "V".into(),
+                value: v,
+                min_nominal: 11.8,
+                max_nominal: 14.8,
+                raw_hex: format!("{v:.2} V"),
+            });
+        }
+
+        let prefer_kline = matches!(bus_mode.as_deref(), Some("kline"))
+            || ecu_id
+                .as_deref()
+                .map(|s| s.to_ascii_uppercase().contains("KLINE"))
+                .unwrap_or(false);
+
+        let mut bus_opened = false;
+        if prefer_kline && ch.capabilities().supports_kline_pin7 {
+            if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE") {
+                if ch.open_bus(ecm.bus_config()).await.is_ok() {
+                    bus_opened = true;
+                }
+            }
+        }
+        if !bus_opened && !prefer_kline && ch.capabilities().supports_hs_can {
+            let obd_cfg = pp2000_hal::traits::BusConfig::CanIsoTp {
+                baud: 500_000,
+                pins: pp2000_hal::traits::CanPinPair::Pins6And14,
+                tx_id: 0x7DF,
+                rx_id: 0x7E8,
+                extended_id: false,
+                pad_frames: true,
+            };
+            if ch.open_bus(obd_cfg).await.is_ok() {
+                bus_opened = true;
+            }
+        }
+        if !bus_opened && ch.capabilities().supports_kline_pin7 {
+            if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE") {
+                if ch.open_bus(ecm.bus_config()).await.is_ok() {
+                    bus_opened = true;
+                }
+            }
+        }
+
+        if !bus_opened {
+            return Ok(readings);
+        }
+
+        // Standard SAE J1979 Mode 01 PIDs supported over both KWP2000 K-Line & CAN ISO-TP.
+        const PIDS: &[(u8, &str, &str, &str, f64, f64)] = &[
+            (0x0C, "rpm", "Engine Speed", "rpm", 0.0, 6500.0),
+            (0x05, "coolant_temp", "Coolant Temperature", "°C", -10.0, 105.0),
+            (0x0F, "intake_air_temp", "Intake Air Temperature", "°C", -10.0, 70.0),
+            (0x0B, "map_kpa", "Intake Manifold Pressure (MAP)", "kPa", 20.0, 110.0),
+            (0x11, "throttle_pos", "Throttle Position", "%", 0.0, 100.0),
+            (0x04, "engine_load", "Calculated Engine Load", "%", 0.0, 100.0),
+            (0x0D, "vehicle_speed", "Vehicle Speed", "km/h", 0.0, 220.0),
+            (0x0E, "timing_advance", "Ignition Timing Advance", "°", -20.0, 50.0),
+            (0x14, "o2_b1s1", "O2 Sensor (Bank 1 Sensor 1)", "V", 0.0, 1.2),
+        ];
+
+        for &(pid, id, name, unit, min_nom, max_nom) in PIDS {
+            if let Ok(resp) = ch.transceive(&[0x01, pid], Duration::from_millis(700)).await {
+                if resp.len() >= 3 && resp[0] == 0x41 && resp[1] == pid {
+                    let a = resp[2] as f64;
+                    let b = resp.get(3).copied().unwrap_or(0) as f64;
+                    let decoded = match pid {
+                        0x0C if resp.len() >= 4 => ((a * 256.0) + b) / 4.0,
+                        0x05 | 0x0F => a - 40.0,
+                        0x0B | 0x0D => a,
+                        0x11 | 0x04 => (a * 100.0 / 255.0 * 10.0).round() / 10.0,
+                        0x0E => (a / 2.0) - 64.0,
+                        0x14 => (a / 200.0 * 1000.0).round() / 1000.0,
+                        _ => continue,
+                    };
+                    readings.push(LivePidReading {
+                        id: id.into(),
+                        ecu_id: "ECM".into(),
+                        name: name.into(),
+                        did_hex: format!("01 {pid:02X}"),
+                        unit: unit.into(),
+                        value: decoded,
+                        min_nominal: min_nom,
+                        max_nominal: max_nom,
+                        raw_hex: resp[2..]
+                            .iter()
+                            .map(|byte| format!("{byte:02X}"))
+                            .collect::<Vec<_>>()
+                            .join(" "),
+                    });
+                }
+            }
+        }
+
+        let _ = ch.close_bus().await;
+        Ok(readings)
     }
 
     async fn run_streaming_global_test(

@@ -42,6 +42,7 @@ class _LiveDataTabBody extends ConsumerStatefulWidget {
 class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
   final TextEditingController _searchController = TextEditingController();
   late final OscilloscopeRingBuffer _ringBuffer;
+  late final StateController<bool> _liveActiveCtrl;
   final Map<String, _PidStats> _stats = <String, _PidStats>{};
 
   String _query = '';
@@ -52,6 +53,10 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
   void initState() {
     super.initState();
     _ringBuffer = OscilloscopeRingBuffer(capacity: 1800, maxChannels: 8);
+    _liveActiveCtrl = ref.read(liveDataViewActiveProvider.notifier);
+    Future<void>.microtask(() {
+      if (mounted) _liveActiveCtrl.state = true;
+    });
     final initialPids = ref.read(livePidsProvider);
     for (final pid in initialPids) {
       _stats[pid.id] = _PidStats(pid.value);
@@ -63,6 +68,7 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
 
   @override
   void dispose() {
+    Future<void>.microtask(() => _liveActiveCtrl.state = false);
     _searchController.dispose();
     _ringBuffer.dispose();
     super.dispose();
@@ -93,6 +99,7 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
   @override
   Widget build(BuildContext context) {
     final c = context.workshopColors;
+    final fakeData = ref.watch(fakeDataModeProvider);
     final pids = ref.watch(livePidsProvider);
     final pinnedPids =
         pids.where((p) => p.pinned).take(8).toList(growable: false);
@@ -279,9 +286,25 @@ class _LiveDataTabBodyState extends ConsumerState<_LiveDataTabBody> {
                 child: Center(
                   child: Padding(
                     padding: const EdgeInsets.all(24),
-                    child: Text(
-                      'No PIDs match the current filter.',
-                      style: TextStyle(color: c.textSecondary, fontSize: 13),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (pids.isEmpty && !fakeData) ...[
+                          const SizedBox(
+                            width: 20,
+                            height: 20,
+                            child: CircularProgressIndicator(strokeWidth: 2),
+                          ),
+                          const SizedBox(height: 12),
+                        ],
+                        Text(
+                          pids.isEmpty && !fakeData
+                              ? 'Reading live sensor values from ECU… (make sure ignition is ON)'
+                              : 'No PIDs match the current filter.',
+                          textAlign: TextAlign.center,
+                          style: TextStyle(color: c.textSecondary, fontSize: 13),
+                        ),
+                      ],
                     ),
                   ),
                 ),

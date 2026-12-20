@@ -160,6 +160,17 @@ fn dispatch_json(method: &str, args_json: &str) -> Result<Value, String> {
             };
             parse_json_str(&api::correlate_dtcs_json(input_str)?)
         }
+        "read_live_pids_json" => {
+            let ecu_id = args
+                .get("ecu_id")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string());
+            let bus_mode = args
+                .get("bus_mode")
+                .and_then(Value::as_str)
+                .map(|s| s.to_string());
+            parse_json_str(&api::read_live_pids_json(ecu_id, bus_mode)?)
+        }
         "send_raw_uds_hex" => {
             #[derive(Deserialize)]
             struct Args {

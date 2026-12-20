@@ -1243,10 +1243,10 @@ final List<DtcItem> _espDtcs = [
 List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       EcuNode(
         id: 'BSI2004',
-        name: 'BSI2004 (Body Systems Interface)',
+        name: scanned ? 'BSI2004 (Body Systems Interface)' : 'BSI (Body Control)',
         family: 'Gateway / Body',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x752,
         rxId: 0x652,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1255,10 +1255,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'EDC16C34',
-        name: 'EDC16C34 (1.6 HDi Engine)',
+        name: scanned ? 'EDC16C34 (1.6 HDi Engine)' : 'Engine ECU',
         family: 'Powertrain',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x6A8,
         rxId: 0x688,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1267,10 +1267,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'ESP_MK60',
-        name: 'ESP81 / MK60 (ABS / Stability)',
+        name: scanned ? 'ESP81 / MK60 (ABS / Stability)' : 'ABS / ESP',
         family: 'Chassis / Brakes',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x6AD,
         rxId: 0x68D,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1279,10 +1279,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'AIRBAG_RBG',
-        name: 'RBG (Airbag & Pretensioners)',
+        name: scanned ? 'RBG (Airbag & Pretensioners)' : 'Airbag & Pretensioners',
         family: 'Safety',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x6AF,
         rxId: 0x68F,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1290,10 +1290,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'DAE_STEER',
-        name: 'DAE (Electro-Hydraulic Steering)',
+        name: scanned ? 'DAE (Electro-Hydraulic Steering)' : 'Power Steering',
         family: 'Chassis / Steering',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x6B5,
         rxId: 0x695,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1301,10 +1301,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'BSM_FUSE',
-        name: 'BSM (Engine Relay Fusebox)',
+        name: scanned ? 'BSM (Engine Relay Fusebox)' : 'Engine Fusebox (BSM)',
         family: 'Power Distribution',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x752,
         rxId: 0x652,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1312,10 +1312,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'ADDGO_FAP',
-        name: 'ADDGO3 (Eolys FAP Additive Pump)',
+        name: scanned ? 'ADDGO3 (Eolys FAP Additive Pump)' : 'FAP Additive Pump',
         family: 'Emissions / DPF',
         bus: EcuBus.hsCan,
-        protocol: 'KWP2000-CAN',
+        protocol: scanned ? 'KWP2000-CAN' : 'PSA Diag',
         txId: 0x6B0,
         rxId: 0x690,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1323,10 +1323,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'CLIM_AUTO',
-        name: 'CLIM (Dual-Zone Automatic A/C)',
+        name: scanned ? 'CLIM (Dual-Zone Automatic A/C)' : 'Climate Control',
         family: 'Comfort / HVAC',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x764,
         rxId: 0x664,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1334,10 +1334,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'RD4_AUDIO',
-        name: 'RD4 (Audio Head Unit)',
+        name: scanned ? 'RD4 (Audio Head Unit)' : 'Audio / Radio',
         family: 'Infotainment',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x760,
         rxId: 0x660,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1345,10 +1345,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'EMF_DISP',
-        name: 'EMF-C (Multifunction Display)',
+        name: scanned ? 'EMF-C (Multifunction Display)' : 'Multifunction Display',
         family: 'Infotainment',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x765,
         rxId: 0x665,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1356,10 +1356,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'AAS_PARK',
-        name: 'AAS (Rear Parking Aid)',
+        name: scanned ? 'AAS (Rear Parking Aid)' : 'Parking Aid',
         family: 'Driver Assist',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x75E,
         rxId: 0x65E,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1367,10 +1367,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'COMBINE',
-        name: 'COMBINE (Instrument Cluster)',
+        name: scanned ? 'COMBINE (Instrument Cluster)' : 'Instrument Cluster',
         family: 'Cockpit',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x75F,
         rxId: 0x65F,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1378,10 +1378,10 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
       EcuNode(
         id: 'COM2000',
-        name: 'COM2005 (Steering Column Switch)',
+        name: scanned ? 'COM2005 (Steering Column Switch)' : 'Steering Column Switch',
         family: 'Cockpit',
         bus: EcuBus.lsCan,
-        protocol: 'KWP2000-LS',
+        protocol: scanned ? 'KWP2000-LS' : 'PSA Diag',
         txId: 0x768,
         rxId: 0x668,
         status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
@@ -1499,24 +1499,29 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
         'BSI2004' => preferKline
             ? const ['BSI_KLINE']
             : const ['BSI', 'BSI_KLINE'],
-        'ESP81' => preferKline
+        'ESP_MK60' || 'ESP81' => preferKline
             ? const ['ABS_KLINE']
             : const ['ABS_CAN2004', 'ABS_CAN2010', 'ABS_KLINE'],
-        'RBG_AUTOLIV' => preferKline
+        'AIRBAG_RBG' || 'RBG_AUTOLIV' => preferKline
             ? const ['AIRBAG_KLINE']
             : const ['AIRBAG', 'AIRBAG_KLINE'],
         'BVA_AM6' => preferKline
             ? const ['BVA_KLINE']
             : const ['TCM', 'BVA_KLINE'],
-        'DAE_GEP' => const ['DAE'],
-        'CLIM_REG' => const ['CLIM'],
+        'DAE_STEER' || 'DAE_GEP' => const ['DAE'],
+        'CLIM_AUTO' || 'CLIM_REG' => const ['CLIM'],
         'COMBINE' => const ['COMBINE'],
-        'RD4_RADIO' => const ['RADIO'],
-        'EMF_C' => const ['EMF'],
+        'RD4_AUDIO' || 'RD4_RADIO' => const ['RADIO'],
+        'EMF_DISP' || 'EMF_C' => const ['EMF'],
         'AAS_PARK' => const ['AAS'],
         'BSR_TRAILER' => const ['BSR'],
         _ => [uiId],
       };
+
+  static const Map<String, String> _knownPsaHwLabels = <String, String>{
+    '9644955480': 'Magneti Marelli IAW 48P2.3T (2.0 16V)',
+    '9649140480': 'Magneti Marelli IAW 48P2.3T (2.0 16V)',
+  };
 
   static String? _formatPsaIdentification(dynamic rawIdent) {
     if (rawIdent == null) return null;
@@ -1531,11 +1536,26 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       if (bytes.length >= 12 && bytes[0] == 0x96) {
         final hw = hex.substring(0, 10);
         final sw = hex.substring(14, 24);
+        final known = _knownPsaHwLabels[hw] ?? _knownPsaHwLabels[sw];
+        if (known != null) {
+          return '$known · HW $hw · SW $sw';
+        }
         return 'PSA HW $hw · SW $sw';
       }
       return 'ID $hex';
     }
     return null;
+  }
+
+  static String _resolvedEcuName(EcuNode ecu, String? ident) {
+    if (ident != null) {
+      for (final entry in _knownPsaHwLabels.entries) {
+        if (ident.contains(entry.key) || ident.contains(entry.value)) {
+          return 'Engine ECU · ${entry.value}';
+        }
+      }
+    }
+    return ecu.name;
   }
 
   static List<DtcItem> _parseDtcList(List<dynamic> rawList, String ecuId) {
@@ -1611,9 +1631,13 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
                 }
                 if (matched != null &&
                     (matched['responded'] == true || matched['present'] == true)) {
+                  final ident = _formatPsaIdentification(matched['identification']);
+                  final proto = matched['detected_protocol']?.toString();
                   return ecu.copyWith(
+                    name: _resolvedEcuName(ecu, ident),
+                    protocol: proto ?? ecu.protocol,
                     status: EcuScanStatus.present,
-                    identification: _formatPsaIdentification(matched['identification']),
+                    identification: ident,
                     dtcs: _parseDtcList(
                       (matched['dtcs'] as List?) ?? const [],
                       ecu.id,
@@ -1979,12 +2003,26 @@ const List<LivePid> _initialLivePids = [
 ];
 
 class LivePidsNotifier extends StateNotifier<List<LivePid>> {
-  LivePidsNotifier() : super(_initialLivePids);
+  LivePidsNotifier({required bool fakeData})
+      : super(fakeData ? _initialLivePids : const []);
 
   void togglePin(String pidId) {
     state = [
       for (final p in state)
         if (p.id == pidId) p.copyWith(pinned: !p.pinned) else p,
+    ];
+  }
+
+  void replaceFromLiveReadings(List<LivePid> readings) {
+    final prevPinned = <String, bool>{
+      for (final p in state) p.id: p.pinned,
+    };
+    final hadAny = state.isNotEmpty;
+    state = [
+      for (int i = 0; i < readings.length; i++)
+        readings[i].copyWith(
+          pinned: hadAny ? (prevPinned[readings[i].id] ?? false) : i < 4,
+        ),
     ];
   }
 
@@ -2011,55 +2049,132 @@ class LivePidsNotifier extends StateNotifier<List<LivePid>> {
 
 final livePidsProvider =
     StateNotifierProvider<LivePidsNotifier, List<LivePid>>(
-  (ref) => LivePidsNotifier(),
+  (ref) => LivePidsNotifier(fakeData: ref.watch(fakeDataModeProvider)),
 );
 
-/// Smooth 10 Hz simulated live telemetry stream powering oscilloscope & PID cards.
+/// True only while the Live Data tab is mounted on screen, so real hardware
+/// polling never competes with Global Scan or Garage auto-detection.
+final liveDataViewActiveProvider = StateProvider<bool>((ref) => false);
+
+/// Live telemetry stream powering oscilloscope & PID cards.
+/// - In `--fake-data` mode: 10 Hz simulated demo waveform.
+/// - In real hardware mode: polls actual OBD-II / KWP2000 live PIDs via Rust FFI
+///   ONLY while the Live Data tab is active (never emits invented numbers).
 final liveSampleStreamProvider = StreamProvider<LiveSample>((ref) async* {
-  var t = 0.0;
-  await for (final _ in Stream<void>.periodic(const Duration(milliseconds: 100))) {
-    t += 0.1;
-    final dpf = ref.read(dpfStatusProvider);
-    final regenBoost = dpf.regenActive ? 1400.0 : 0.0;
+  final fakeData = ref.watch(fakeDataModeProvider);
+  if (fakeData) {
+    var t = 0.0;
+    await for (final _
+        in Stream<void>.periodic(const Duration(milliseconds: 100))) {
+      t += 0.1;
+      final dpf = ref.read(dpfStatusProvider);
+      final regenBoost = dpf.regenActive ? 1400.0 : 0.0;
 
-    final rpm = (840 +
-            regenBoost +
-            math.sin(t * 0.9) * 320 +
-            math.sin(t * 2.3) * 45)
-        .clamp(780.0, 4200.0);
-    final coolant = (88.0 + math.sin(t * 0.15) * 2.4).clamp(70.0, 102.0);
-    final boost = (1015 + (rpm - 780) * 0.42 + math.sin(t * 1.1) * 35)
-        .clamp(980.0, 2250.0);
-    final batt = dpf.regenActive
-        ? 14.15 + math.sin(t * 0.8) * 0.05
-        : 12.60 + math.sin(t * 0.8) * 0.04;
-    final soot = dpf.sootMassGrams;
-    final diffP =
-        (dpf.diffPressureMbar + (rpm - 800) * 0.025 + math.sin(t * 1.5) * 3.0)
-            .clamp(5.0, 260.0);
-    final speed = dpf.regenActive
-        ? 0.0
-        : (math.max(0.0, math.sin(t * 0.35) * 68)).roundToDouble();
+      final rpm = (840 +
+              regenBoost +
+              math.sin(t * 0.9) * 320 +
+              math.sin(t * 2.3) * 45)
+          .clamp(780.0, 4200.0);
+      final coolant = (88.0 + math.sin(t * 0.15) * 2.4).clamp(70.0, 102.0);
+      final boost = (1015 + (rpm - 780) * 0.42 + math.sin(t * 1.1) * 35)
+          .clamp(980.0, 2250.0);
+      final batt = dpf.regenActive
+          ? 14.15 + math.sin(t * 0.8) * 0.05
+          : 12.60 + math.sin(t * 0.8) * 0.04;
+      final soot = dpf.sootMassGrams;
+      final diffP = (dpf.diffPressureMbar +
+              (rpm - 800) * 0.025 +
+              math.sin(t * 1.5) * 3.0)
+          .clamp(5.0, 260.0);
+      final speed = dpf.regenActive
+          ? 0.0
+          : (math.max(0.0, math.sin(t * 0.35) * 68)).roundToDouble();
 
-    final sample = LiveSample(
-      timestamp: DateTime.now(),
-      values: {
-        'rpm': double.parse(rpm.toStringAsFixed(0)),
-        'coolant_temp': double.parse(coolant.toStringAsFixed(1)),
-        'boost_pressure': double.parse(boost.toStringAsFixed(0)),
-        'battery_voltage': double.parse(batt.toStringAsFixed(2)),
-        'dpf_soot_mass': double.parse(soot.toStringAsFixed(1)),
-        'dpf_diff_pressure': double.parse(diffP.toStringAsFixed(1)),
-        'inj_trim_1': double.parse((0.14 + math.sin(t * 1.2) * 0.08).toStringAsFixed(2)),
-        'inj_trim_2': double.parse((-0.22 + math.cos(t * 1.1) * 0.09).toStringAsFixed(2)),
-        'inj_trim_3': double.parse((0.31 + math.sin(t * 0.9) * 0.07).toStringAsFixed(2)),
-        'inj_trim_4': double.parse((-0.23 + math.cos(t * 1.3) * 0.08).toStringAsFixed(2)),
-        'vehicle_speed': speed,
-      },
-    );
+      final sample = LiveSample(
+        timestamp: DateTime.now(),
+        values: {
+          'rpm': double.parse(rpm.toStringAsFixed(0)),
+          'coolant_temp': double.parse(coolant.toStringAsFixed(1)),
+          'boost_pressure': double.parse(boost.toStringAsFixed(0)),
+          'battery_voltage': double.parse(batt.toStringAsFixed(2)),
+          'dpf_soot_mass': double.parse(soot.toStringAsFixed(1)),
+          'dpf_diff_pressure': double.parse(diffP.toStringAsFixed(1)),
+          'inj_trim_1': double.parse(
+            (0.14 + math.sin(t * 1.2) * 0.08).toStringAsFixed(2),
+          ),
+          'inj_trim_2': double.parse(
+            (-0.22 + math.cos(t * 1.1) * 0.09).toStringAsFixed(2),
+          ),
+          'inj_trim_3': double.parse(
+            (0.31 + math.sin(t * 0.9) * 0.07).toStringAsFixed(2),
+          ),
+          'inj_trim_4': double.parse(
+            (-0.23 + math.cos(t * 1.3) * 0.08).toStringAsFixed(2),
+          ),
+          'vehicle_speed': speed,
+        },
+      );
 
-    ref.read(livePidsProvider.notifier).updateFromSample(sample);
-    yield sample;
+      ref.read(livePidsProvider.notifier).updateFromSample(sample);
+      yield sample;
+    }
+    return;
+  }
+
+  // Real hardware polling loop (active only while LiveDataTab is open).
+  while (true) {
+    final isViewActive = ref.read(liveDataViewActiveProvider);
+    final adapter = ref.read(activeAdapterProvider);
+    final isScanning = ref.read(globalTestRunningProvider);
+
+    if (isViewActive &&
+        !isScanning &&
+        adapter != null &&
+        adapter.transport != AdapterTransport.mock) {
+      final vehicle = ref.read(activeGarageVehicleProvider);
+      final busMode = EcuNodesNotifier._isKlineVehicle(vehicle) ? 'kline' : 'auto';
+      final selectedEcu = ref.read(selectedEcuIdProvider);
+      final res = await RustFfiBridge.callAsync(
+        'read_live_pids_json',
+        {
+          if (selectedEcu != null) 'ecu_id': selectedEcu,
+          'bus_mode': busMode,
+        },
+      );
+      if (res != null && res['ok'] == true && res['data'] is List) {
+        final rawList = res['data'] as List;
+        final readings = <LivePid>[];
+        final values = <String, double>{};
+        for (final item in rawList) {
+          if (item is! Map<String, dynamic>) continue;
+          final id = item['id']?.toString();
+          final val = (item['value'] as num?)?.toDouble();
+          if (id == null || val == null) continue;
+          values[id] = val;
+          readings.add(
+            LivePid(
+              id: id,
+              ecuId: item['ecu_id']?.toString() ?? 'ECM',
+              name: item['name']?.toString() ?? id,
+              didHex: item['did_hex']?.toString() ?? '',
+              unit: item['unit']?.toString() ?? '',
+              value: val,
+              minValue: (item['min_nominal'] as num?)?.toDouble() ?? 0.0,
+              maxValue: (item['max_nominal'] as num?)?.toDouble() ?? 100.0,
+              rawHex: item['raw_hex']?.toString() ?? '',
+              pinned: false,
+            ),
+          );
+        }
+        if (readings.isNotEmpty) {
+          ref.read(livePidsProvider.notifier).replaceFromLiveReadings(readings);
+          yield LiveSample(timestamp: DateTime.now(), values: values);
+        }
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 1200));
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 400));
+    }
   }
 });
 

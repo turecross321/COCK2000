@@ -144,6 +144,19 @@ pub fn correlate_dtcs_json(global_test_json: String) -> Result<String, String> {
     serde_json::to_string(&report).map_err(|e| e.to_string())
 }
 
+/// Poll real-time live sensor readings (OBD-II Mode 01 + adapter battery voltage) as JSON.
+pub fn read_live_pids_json(
+    ecu_id: Option<String>,
+    bus_mode: Option<String>,
+) -> Result<String, String> {
+    let st = state();
+    let readings = st
+        .runtime
+        .block_on(st.coordinator.read_live_pids(ecu_id, bus_mode))
+        .map_err(|e| e.to_string())?;
+    serde_json::to_string(&readings).map_err(|e| e.to_string())
+}
+
 /// Send raw UDS/KWP hex bytes to an ECU (e.g. `ecu_id = Some("ECM_UDS")`, `hex_payload = "22 F1 90"`).
 pub fn send_raw_uds_hex(
     ecu_id: Option<String>,

@@ -85,25 +85,25 @@ pub fn psa_kline_catalog() -> Vec<PsaEcuTarget> {
         },
         PsaEcuTarget {
             id: "BSI_KLINE".into(),
-            name: "BSI Multiplexed (K-Line Pin 11)".into(),
+            name: "BSI Multiplexed (K-Line Pin 11 · Fast Init)".into(),
             family: "Body / Gateway".into(),
             protocol: EcuProtocol::Kwp2000KLine,
-            tx_id: 0xC0,
+            tx_id: 0xD0,
             rx_id: 0xF1,
             pins: CanPinPair::Custom(11, 0),
             baud: 10_400,
-            pad_frames: false,
+            pad_frames: true, // FastInit (25ms/25ms)
         },
         PsaEcuTarget {
             id: "ABS_KLINE".into(),
-            name: "ABS / ESP (K-Line Pin 12)".into(),
+            name: "ABS / ESP (K-Line Pin 12 · Fast Init)".into(),
             family: "Chassis".into(),
             protocol: EcuProtocol::Kwp2000KLine,
-            tx_id: 0x28,
+            tx_id: 0x20,
             rx_id: 0xF1,
             pins: CanPinPair::Custom(12, 0),
             baud: 10_400,
-            pad_frames: false,
+            pad_frames: true, // FastInit (25ms/25ms)
         },
         PsaEcuTarget {
             id: "AIRBAG_KLINE".into(),

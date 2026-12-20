@@ -166,16 +166,18 @@ class EcuNode {
   int get dtcCount => dtcs.length;
 
   EcuNode copyWith({
+    String? name,
+    String? protocol,
     EcuScanStatus? status,
     String? identification,
     List<DtcItem>? dtcs,
   }) {
     return EcuNode(
       id: id,
-      name: name,
+      name: name ?? this.name,
       family: family,
       bus: bus,
-      protocol: protocol,
+      protocol: protocol ?? this.protocol,
       txId: txId,
       rxId: rxId,
       status: status ?? this.status,

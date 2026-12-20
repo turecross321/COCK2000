@@ -225,24 +225,41 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                         }
                     }
                     KLineInit::FastInit => {
-                        let init_hdr = ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 2, 0xAA);
-                        let (resp_hdr, _resp) = framing::transceive_frame(
-                            &mut self.transport,
-                            &init_hdr,
-                            &[*target_addr, *source_addr],
-                            Duration::from_millis(2000),
-                        )
-                        .await?;
+                        let is_real_hw = !self.transport.poll_interval().is_zero();
+                        if is_real_hw {
+                            tokio::time::sleep(Duration::from_millis(350)).await;
+                        }
+                        let mut last_status = 0xCFu8;
+                        for attempt in 0..2 {
+                            let init_hdr =
+                                ActiaHeader::new(super_pc::CHANNEL_KLINE, 0x01, 2, 0xAA);
+                            let (resp_hdr, _resp) = framing::transceive_frame(
+                                &mut self.transport,
+                                &init_hdr,
+                                &[*target_addr, *source_addr],
+                                Duration::from_millis(2000),
+                            )
+                            .await?;
+                            last_status = resp_hdr.firm_status;
+                            if matches!(last_status, 0x00 | 0x01 | 0x03) {
+                                break;
+                            }
+                            if attempt == 0 && is_real_hw && matches!(last_status, 0xCF | 0x81) {
+                                tokio::time::sleep(Duration::from_millis(350)).await;
+                                continue;
+                            }
+                            break;
+                        }
                         if matches!(
-                            resp_hdr.firm_status,
-                            0x04 | 0x65 | 0x81 | 0x82 | 0xD1 | 0xD4 | 0xD8 | 0xDA
+                            last_status,
+                            0x04 | 0x65 | 0x81 | 0x82 | 0xCF | 0xD1 | 0xD4 | 0xD8 | 0xDA
                         ) {
                             return Err(HalError::Timeout(Duration::from_millis(2000)));
                         }
-                        if !matches!(resp_hdr.firm_status, 0x00 | 0x01 | 0x03) {
+                        if !matches!(last_status, 0x00 | 0x01 | 0x03) {
                             return Err(HalError::Adapter(format!(
                                 "K-Line Fast Init failed with RL_StatusFirm=0x{:02X}",
-                                resp_hdr.firm_status
+                                last_status
                             )));
                         }
                     }
