@@ -85,6 +85,14 @@ class GarageScreen extends ConsumerWidget {
                     child: const Text('DAM Decoder'),
                   ),
                   const SizedBox(width: 8),
+                  OutlinedButton.icon(
+                    onPressed: () => ref
+                        .read(activeDestinationProvider.notifier)
+                        .state = AppDestination.adapterHub,
+                    icon: const Icon(Icons.cable_rounded, size: 16),
+                    label: const Text('OBD Adapters'),
+                  ),
+                  const SizedBox(width: 8),
                   FilledButton.icon(
                     onPressed: () => _openAddCarPicker(context, ref),
                     icon: const Icon(Icons.add_rounded, size: 18),

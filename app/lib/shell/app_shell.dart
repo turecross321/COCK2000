@@ -281,21 +281,34 @@ class _TopDrilldownBar extends ConsumerWidget {
 
           const Spacer(),
 
-          // Quiet right-side utility controls
+          // Clear clickable OBD Adapters button in top bar
           InkWell(
-            borderRadius: BorderRadius.circular(7),
+            borderRadius: BorderRadius.circular(8),
             onTap: () => go(AppDestination.adapterHub),
             child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+              padding: const EdgeInsets.symmetric(horizontal: 11, vertical: 6),
               decoration: BoxDecoration(
                 color: destination == AppDestination.adapterHub
-                    ? c.surfaceInset
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
+                    ? c.accentCobalt.withAlpha(28)
+                    : c.surfaceInset,
+                borderRadius: BorderRadius.circular(8),
+                border: Border.all(
+                  color: destination == AppDestination.adapterHub
+                      ? c.accentCobalt
+                      : c.borderSubtle,
+                ),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
+                  Icon(
+                    Icons.cable_rounded,
+                    size: 15,
+                    color: destination == AppDestination.adapterHub
+                        ? c.accentCobalt
+                        : c.textSecondary,
+                  ),
+                  const SizedBox(width: 7),
                   Container(
                     width: 7,
                     height: 7,
@@ -306,12 +319,14 @@ class _TopDrilldownBar extends ConsumerWidget {
                   ),
                   const SizedBox(width: 7),
                   Text(
-                    hasAdapter
-                        ? (compact ? 'Connected' : adapter.name.split('(').first.trim())
-                        : 'Adapters',
+                    compact
+                        ? 'Adapters'
+                        : hasAdapter
+                            ? 'Adapters · ${adapter.name.split('(').first.trim()}'
+                            : 'OBD Adapters',
                     style: TextStyle(
                       fontSize: 12.5,
-                      color: hasAdapter ? c.textPrimary : c.textSecondary,
+                      color: c.textPrimary,
                       fontWeight: FontWeight.w500,
                     ),
                   ),

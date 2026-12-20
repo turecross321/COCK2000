@@ -122,7 +122,7 @@ class _AdapterHubScreenState extends ConsumerState<AdapterHubScreen> {
         adapterId: adapter.id,
         checks: checks,
         verdict: tier.label,
-        coverageSummary: tier.summary,
+        coverageSummary: tier.canDo,
       );
     });
   }
@@ -130,10 +130,11 @@ class _AdapterHubScreenState extends ConsumerState<AdapterHubScreen> {
   _CompatTier _compatibilityTier(AdapterInfo a) {
     if (a.isCheapElmClone) {
       return const _CompatTier(
-        label: 'Incompatible Clone',
-        score: 'Limited / Fails PSA',
-        summary:
-            'Missing custom Flow Control (ATFCSM 1) and small buffer. Will fail on most Peugeot ECUs.',
+        label: 'Not Recommended (Clone)',
+        score: 'Basic Engine Only',
+        canDo: 'Basic generic engine check-engine codes (unreliable).',
+        cantDo:
+            'Cannot talk to BSI, ABS, Airbag, Gearbox, or DPF — drops multi-frame Peugeot data.',
         level: _CompatLevel.bad,
       );
     }
@@ -143,44 +144,51 @@ class _AdapterHubScreenState extends ConsumerState<AdapterHubScreen> {
         c.supportsKlineMux &&
         c.supportsPsa2) {
       return const _CompatTier(
-        label: 'Full PSA Native',
-        score: '100% Coverage',
-        summary:
-            'Supports every Peugeot/Citroën era (1996–2024): HS-CAN, Body LS-CAN 3/8, 8-pin K-Line mux, and PSA2.',
+        label: 'Full Peugeot / PSA Support',
+        score: '100% · All Cars (1996–2024)',
+        canDo:
+            'Scan & clear every computer, live data, actuator tests, coding & DPF regens on all old and new Peugeots (106/206/307/308/2008/3008/etc.).',
+        cantDo: null,
         level: _CompatLevel.full,
       );
     }
     if (c.supportsHsCan && c.supportsLsCanPins3And8 && c.supportsKlineMux) {
       return const _CompatTier(
         label: 'Full CAN + K-Line',
-        score: '~95% Coverage',
-        summary:
-            'Supports HS-CAN, LS-CAN 3/8, and multiplexed K-Line (no legacy PSA2).',
+        score: '~95% · 2001–2024 Cars',
+        canDo:
+            'All computers (Engine, BSI, ABS, Airbag, Climate, Radio, Cluster), live data, actuators & coding on 2001+ Peugeots.',
+        cantDo: 'Very old pre-2001 PSA2 cars (106/306/early 406).',
         level: _CompatLevel.full,
       );
     }
     if (c.supportsHsCan && c.supportsStnExtensions) {
       return const _CompatTier(
-        label: 'Modern PSA CAN',
-        score: '2005–2024 (~90% ECUs)',
-        summary:
-            'Great for 2005+ Peugeots over HS-CAN (Engine, BSI, ABS, Airbag, Gearbox). Body LS-CAN (pins 3/8) needs a pin-swap cable.',
+        label: 'Great for Modern Peugeots',
+        score: '~90% · 2005–2024 Cars',
+        canDo:
+            'Full diagnostics, fault clearing, live data, DPF regens & coding on Engine, BSI, ABS/ESP, Airbag & Gearbox on 2005+ cars (works on iOS/Android/Desktop).',
+        cantDo:
+            'Comfort modules (Radio/Climate/Cluster) on 2005–2013 cars need a pin-swap cable; pre-2005 cars only read Engine.',
         level: _CompatLevel.good,
       );
     }
     if (c.supportsHsCan) {
       return const _CompatTier(
-        label: 'HS-CAN Only',
-        score: '2005–2024 (CAN)',
-        summary:
-            'Works on 500k HS-CAN ECUs (pins 6 & 14). No K-Line or LS-CAN pin switching.',
+        label: 'Modern CAN Only',
+        score: '2005–2024 Main Computers',
+        canDo:
+            'Fast diagnostics, live data & coding on Engine, BSI, ABS, Airbag & Gearbox on 2005+ CAN Peugeots.',
+        cantDo:
+            'Pre-2005 K-Line cars and secondary Body CAN (pins 3 & 8) without manual wiring.',
         level: _CompatLevel.good,
       );
     }
     return const _CompatTier(
-      label: 'Basic OBD-II',
-      score: 'Engine Only',
-      summary: 'Generic OBD-II only; limited Peugeot coverage.',
+      label: 'Basic OBD-II Only',
+      score: 'Engine Codes Only',
+      canDo: 'Generic OBD-II engine fault codes and basic live sensors.',
+      cantDo: 'No BSI, ABS, Airbag, Gearbox, actuator tests, or Peugeot coding.',
       level: _CompatLevel.warn,
     );
   }
@@ -380,13 +388,15 @@ enum _CompatLevel { full, good, warn, bad }
 class _CompatTier {
   final String label;
   final String score;
-  final String summary;
+  final String canDo;
+  final String? cantDo;
   final _CompatLevel level;
 
   const _CompatTier({
     required this.label,
     required this.score,
-    required this.summary,
+    required this.canDo,
+    this.cantDo,
     required this.level,
   });
 }
@@ -540,11 +550,60 @@ class _AdapterCardRow extends StatelessWidget {
                         ],
                       ],
                     ),
-                    const SizedBox(height: 4),
-                    Text(
-                      tier.summary,
-                      style: TextStyle(fontSize: 12.5, color: c.textSecondary),
+                    const SizedBox(height: 6),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 2),
+                          child: Icon(
+                            Icons.check_rounded,
+                            size: 14,
+                            color: c.statusOk,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            'Can do: ${tier.canDo}',
+                            style: TextStyle(
+                              fontSize: 12.5,
+                              color: c.textPrimary,
+                              height: 1.35,
+                            ),
+                          ),
+                        ),
+                      ],
                     ),
+                    if (tier.cantDo != null) ...[
+                      const SizedBox(height: 3),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 2),
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 14,
+                              color: tier.level == _CompatLevel.bad
+                                  ? c.statusFault
+                                  : c.statusMuted,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              'Limits: ${tier.cantDo!}',
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textSecondary,
+                                height: 1.35,
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ],
                   ],
                 ),
               ),
