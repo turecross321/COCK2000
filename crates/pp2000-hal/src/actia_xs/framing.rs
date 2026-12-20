@@ -27,10 +27,41 @@ pub const OPCODE_POLL: u8 = 0x41;
 pub const OPCODE_POLL_REPLY: u8 = 0x42;
 /// Phase 3 opcode: fetch response payload (`'C'`).
 pub const OPCODE_FETCH: u8 = 0x43;
+/// Phase 3 reply opcode: response payload chunk (`'D'`).
+pub const OPCODE_FETCH_REPLY: u8 = 0x44;
 
-/// Framing header size prepended to Phase 1/3 bulk packets:
-/// `[opcode, dev_type, seq, more_flag, chunk_len]` -> 5 + 251 = 256 bytes max.
+/// Framing overhead per bulk packet:
+/// `[opcode, dev_type, chunk_len + 1, seq_flags, ...chunk..., checksum]` -> 5 + 251 = 256 bytes max.
 pub const BULK_FRAME_OVERHEAD: usize = 5;
+
+/// ACTIA USB ACK / NAK bytes returned after Phase 1 chunks.
+pub const BYTE_ACK: u8 = 0x06;
+pub const BYTE_NAK: u8 = 0x15;
+
+/// Compute the VCommUsb one's-complement checksum (`!sum(bytes) & 0xFF`).
+pub fn actia_checksum(bytes: &[u8]) -> u8 {
+    let sum = bytes.iter().fold(0u8, |acc, &b| acc.wrapping_add(b));
+    !sum
+}
+
+/// Build a single VCommUsb wire packet:
+/// `[opcode, dev_type, chunk_len + 1, seq_flags, ...data..., !sum]`.
+pub fn encode_wire_packet(
+    opcode: u8,
+    dev_type: u8,
+    seq_flags: u8,
+    data: &[u8],
+) -> Vec<u8> {
+    let mut pkt = Vec::with_capacity(BULK_FRAME_OVERHEAD + data.len());
+    pkt.push(opcode);
+    pkt.push(dev_type);
+    pkt.push((data.len() + 1) as u8);
+    pkt.push(seq_flags);
+    pkt.extend_from_slice(data);
+    let cksum = actia_checksum(&pkt);
+    pkt.push(cksum);
+    pkt
+}
 
 /// Default poll interval during Phase 2 status polling.
 pub const DEFAULT_POLL_INTERVAL: Duration = Duration::from_millis(2);
@@ -162,17 +193,26 @@ impl ActiaHeader {
 
     /// Decode a contiguous application frame into `(ActiaHeader, payload)`.
     pub fn decode_frame(buf: &[u8]) -> Result<(Self, Vec<u8>), HalError> {
-        let hdr = Self::from_bytes(buf)?;
-        let expected_total = ACTIA_HEADER_SIZE + usize::from(hdr.payload_len);
-        if buf.len() < expected_total {
-            return Err(HalError::Protocol(format!(
-                "ACTIA frame truncated: header declares {} payload bytes (total {}), got {} bytes",
-                hdr.payload_len,
-                expected_total,
-                buf.len()
-            )));
-        }
-        Ok((hdr, buf[ACTIA_HEADER_SIZE..expected_total].to_vec()))
+        let mut hdr = Self::from_bytes(buf)?;
+        // Real ACTIA RX headers often place the response payload length at offset 0x0C..0x0E
+        // (leaving 0x02..0x04 as 0). Use all remaining bytes when 0x02..0x04 is 0.
+        let payload = if hdr.payload_len == 0 && buf.len() > ACTIA_HEADER_SIZE {
+            let rx_len = buf.len() - ACTIA_HEADER_SIZE;
+            hdr.payload_len = rx_len as u16;
+            buf[ACTIA_HEADER_SIZE..].to_vec()
+        } else {
+            let expected_total = ACTIA_HEADER_SIZE + usize::from(hdr.payload_len);
+            if buf.len() < expected_total {
+                return Err(HalError::Protocol(format!(
+                    "ACTIA frame truncated: header declares {} payload bytes (total {}), got {} bytes",
+                    hdr.payload_len,
+                    expected_total,
+                    buf.len()
+                )));
+            }
+            buf[ACTIA_HEADER_SIZE..expected_total].to_vec()
+        };
+        Ok((hdr, payload))
     }
 }
 
@@ -200,23 +240,22 @@ pub trait ActiaBulkTransport: Send + Sync {
 }
 
 /// Split an application frame (`20 + payload_len` bytes) into Phase 1 (`0x40`, `'@'`) USB bulk
-/// packets of at most [`USB_CHUNK_SIZE`] (251) payload bytes each.
+/// packets of at most [`USB_CHUNK_SIZE`] (251) payload bytes each, matching `VCommUsb_UMDF.dll`.
 pub fn encode_send_chunks(dev_type: u8, app_frame: &[u8]) -> Vec<Vec<u8>> {
     if app_frame.is_empty() {
-        return vec![vec![OPCODE_SEND, dev_type, 0, 0, 0]];
+        return vec![encode_wire_packet(OPCODE_SEND, dev_type, 0xC0, &[])];
     }
     let total_chunks = app_frame.len().div_ceil(USB_CHUNK_SIZE);
     let mut packets = Vec::with_capacity(total_chunks);
     for (idx, chunk) in app_frame.chunks(USB_CHUNK_SIZE).enumerate() {
-        let more = u8::from(idx + 1 < total_chunks);
-        let mut pkt = Vec::with_capacity(BULK_FRAME_OVERHEAD + chunk.len());
-        pkt.push(OPCODE_SEND);
-        pkt.push(dev_type);
-        pkt.push((idx & 0xFF) as u8);
-        pkt.push(more);
-        pkt.push(chunk.len() as u8);
-        pkt.extend_from_slice(chunk);
-        packets.push(pkt);
+        let mut flags: u8 = (idx as u8) & 0x3F;
+        if idx == 0 {
+            flags |= 0x80; // first chunk
+        }
+        if idx + 1 == total_chunks {
+            flags |= 0x40; // last chunk
+        }
+        packets.push(encode_wire_packet(OPCODE_SEND, dev_type, flags, chunk));
     }
     packets
 }
@@ -241,7 +280,7 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
         }
     };
 
-    // Phase 1: 0x40 ('@') chunked send in <= 251-byte chunks.
+    // Phase 1: 0x40 ('@') chunked send in <= 251-byte chunks, reading ACK after each chunk.
     let chunks = encode_send_chunks(dev_type, &app_frame);
     for pkt in &chunks {
         let rem = remaining()?;
@@ -253,23 +292,39 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
                 pkt.len()
             )));
         }
+        let rem = remaining()?;
+        let ack = transport.bulk_in(64, rem).await?;
+        if ack.is_empty() || ack[0] == BYTE_NAK {
+            return Err(HalError::Protocol(format!(
+                "ACTIA VCI rejected Phase 1 chunk (NAK): {:02X?}",
+                ack
+            )));
+        }
     }
 
     // Phase 2: 0x41 ('A') poll until 0x42 ('B') with status byte [3] == 0x00.
-    let poll_req = [OPCODE_POLL, dev_type, 0x00, 0x00];
+    let poll_req = encode_wire_packet(OPCODE_POLL, dev_type, 0xC0, &[]);
     let poll_interval = transport.poll_interval();
     loop {
         let rem = remaining()?;
         transport.bulk_out(&poll_req, rem).await?;
         let rem = remaining()?;
         let reply = transport.bulk_in(64, rem).await?;
-        if reply.len() < 4 || reply[0] != OPCODE_POLL_REPLY {
+        if reply.len() < 4 || (reply[0] != OPCODE_POLL_REPLY && reply[0] != BYTE_ACK) {
             return Err(HalError::Protocol(format!(
                 "unexpected Phase 2 poll reply: {:02X?}",
                 reply
             )));
         }
-        if reply[3] == 0x00 {
+        // Poll reply format: [0x42, dev_type, len, status, ...] or [0x06, 0x42, ...]
+        let status_byte = if reply[0] == OPCODE_POLL_REPLY {
+            reply[3]
+        } else if reply.len() >= 5 && reply[1] == OPCODE_POLL_REPLY {
+            reply[4]
+        } else {
+            0x00
+        };
+        if status_byte == 0x00 {
             break;
         }
         if !poll_interval.is_zero() {
@@ -284,25 +339,39 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
     let mut seq: u8 = 0;
     loop {
         let rem = remaining()?;
-        let fetch_req = [OPCODE_FETCH, dev_type, seq, 0x00];
+        let fetch_req = encode_wire_packet(OPCODE_FETCH, dev_type, 0xC0 | (seq & 0x3F), &[]);
         transport.bulk_out(&fetch_req, rem).await?;
         let rem = remaining()?;
         let pkt = transport
-            .bulk_in(BULK_FRAME_OVERHEAD + USB_CHUNK_SIZE, rem)
+            .bulk_in(BULK_FRAME_OVERHEAD + USB_CHUNK_SIZE + 8, rem)
             .await?;
-        if pkt.len() < BULK_FRAME_OVERHEAD || pkt[0] != OPCODE_FETCH {
+        if pkt.len() < BULK_FRAME_OVERHEAD {
+            return Err(HalError::Protocol(format!(
+                "truncated Phase 3 fetch reply: {:02X?}",
+                pkt
+            )));
+        }
+        let body = if pkt[0] == BYTE_ACK && pkt.len() >= BULK_FRAME_OVERHEAD + 1 {
+            &pkt[1..]
+        } else {
+            &pkt[..]
+        };
+        if body[0] != OPCODE_FETCH_REPLY && body[0] != OPCODE_FETCH && body[0] != OPCODE_POLL_REPLY {
             return Err(HalError::Protocol(format!(
                 "unexpected Phase 3 fetch reply: {:02X?}",
                 pkt
             )));
         }
-        let more = pkt[3];
-        let chunk_len = usize::from(pkt[4]);
-        if chunk_len > USB_CHUNK_SIZE || pkt.len() < BULK_FRAME_OVERHEAD + chunk_len {
+        let len_plus_one = usize::from(body[2]);
+        let chunk_len = len_plus_one.saturating_sub(1);
+        let seq_flags = body[3];
+        let is_last = (seq_flags & 0x40) != 0;
+        if chunk_len > USB_CHUNK_SIZE || body.len() < 4 + chunk_len {
             return Err(HalError::Protocol(format!(
-                "invalid Phase 3 chunk length {} in {}-byte packet",
+                "invalid Phase 3 chunk length {} in {}-byte packet: {:02X?}",
                 chunk_len,
-                pkt.len()
+                body.len(),
+                pkt
             )));
         }
         if assembled.len() + chunk_len > max_total {
@@ -311,8 +380,8 @@ pub async fn transceive_frame<T: ActiaBulkTransport>(
                 max_total
             )));
         }
-        assembled.extend_from_slice(&pkt[BULK_FRAME_OVERHEAD..BULK_FRAME_OVERHEAD + chunk_len]);
-        if more == 0 {
+        assembled.extend_from_slice(&body[4..4 + chunk_len]);
+        if is_last {
             break;
         }
         seq = seq.wrapping_add(1);
@@ -411,8 +480,9 @@ impl ActiaBulkTransport for MockActiaTransport {
                 if data.len() < BULK_FRAME_OVERHEAD {
                     return Err(HalError::Protocol("truncated Phase 1 packet".into()));
                 }
-                let more = data[3];
-                let chunk_len = usize::from(data[4]);
+                let chunk_len = usize::from(data[2]).saturating_sub(1);
+                let seq_flags = data[3];
+                let is_last = (seq_flags & 0x40) != 0;
                 if chunk_len > USB_CHUNK_SIZE || data.len() != BULK_FRAME_OVERHEAD + chunk_len {
                     return Err(HalError::Protocol(format!(
                         "invalid Phase 1 chunk length {} (packet len {})",
@@ -421,10 +491,11 @@ impl ActiaBulkTransport for MockActiaTransport {
                     )));
                 }
                 self.cur_tx_chunks.push(chunk_len);
-                self.rx_assembly
-                    .extend_from_slice(&data[BULK_FRAME_OVERHEAD..BULK_FRAME_OVERHEAD + chunk_len]);
+                self.rx_assembly.extend_from_slice(&data[4..4 + chunk_len]);
+                self.next_bulk_in
+                    .push_back(vec![BYTE_ACK, OPCODE_SEND, self.dev_type, 0x00]);
 
-                if more == 0 {
+                if is_last {
                     // Complete command received; decode and prepare response.
                     let (req_hdr, req_payload) = ActiaHeader::decode_frame(&self.rx_assembly)?;
                     self.rx_assembly.clear();
@@ -435,15 +506,19 @@ impl ActiaBulkTransport for MockActiaTransport {
                     self.pending_rx_chunks.clear();
                     let total = resp_frame.len().div_ceil(USB_CHUNK_SIZE).max(1);
                     for (idx, chunk) in resp_frame.chunks(USB_CHUNK_SIZE).enumerate() {
-                        let more_rx = u8::from(idx + 1 < total);
-                        let mut pkt = Vec::with_capacity(BULK_FRAME_OVERHEAD + chunk.len());
-                        pkt.push(OPCODE_FETCH);
-                        pkt.push(self.dev_type);
-                        pkt.push((idx & 0xFF) as u8);
-                        pkt.push(more_rx);
-                        pkt.push(chunk.len() as u8);
-                        pkt.extend_from_slice(chunk);
-                        self.pending_rx_chunks.push_back(pkt);
+                        let mut flags = (idx as u8) & 0x3F;
+                        if idx == 0 {
+                            flags |= 0x80;
+                        }
+                        if idx + 1 == total {
+                            flags |= 0x40;
+                        }
+                        self.pending_rx_chunks.push_back(encode_wire_packet(
+                            OPCODE_FETCH,
+                            self.dev_type,
+                            flags,
+                            chunk,
+                        ));
                     }
                     self.cur_rx_chunk_count = self.pending_rx_chunks.len();
                     self.remaining_busy_polls = self.busy_polls_before_ready;
@@ -459,12 +534,16 @@ impl ActiaBulkTransport for MockActiaTransport {
                 } else {
                     0x00 // ready
                 };
-                self.next_bulk_in
-                    .push_back(vec![OPCODE_POLL_REPLY, self.dev_type, 0x00, status]);
+                self.next_bulk_in.push_back(encode_wire_packet(
+                    OPCODE_POLL_REPLY,
+                    self.dev_type,
+                    status,
+                    &[],
+                ));
             }
             OPCODE_FETCH => {
                 if let Some(pkt) = self.pending_rx_chunks.pop_front() {
-                    let is_last = pkt[3] == 0;
+                    let is_last = (pkt[3] & 0x40) != 0;
                     self.next_bulk_in.push_back(pkt);
                     if is_last {
                         if let Some((request_header, request_payload)) = self.last_req.take() {

@@ -7,6 +7,7 @@ import 'package:flutter/services.dart' show rootBundle;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../models/diagnostic_models.dart';
+import '../services/rust_ffi_bridge.dart';
 
 // ---------------------------------------------------------------------------
 // Navigation & UI Shell State
@@ -503,30 +504,139 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
       : super(_initialAdapters(_ref.read(fakeDataModeProvider)));
 
   static List<AdapterInfo> _initialAdapters(bool fakeData) {
-    return [
-      for (final a in _defaultAdapters)
-        AdapterInfo(
-          id: a.id,
-          name: a.name,
-          uri: a.uri,
-          firmwareVersion: a.firmwareVersion,
-          transport: a.transport,
-          capabilities: a.capabilities,
-          isConnected: fakeData && a.id == 'mock_psa_308',
-          isCheapElmClone: a.isCheapElmClone,
-          rssiDbm: a.rssiDbm,
-        ),
-    ];
+    if (fakeData) {
+      return [
+        for (final a in _defaultAdapters)
+          AdapterInfo(
+            id: a.id,
+            name: a.name,
+            uri: a.uri,
+            firmwareVersion: a.firmwareVersion,
+            transport: a.transport,
+            capabilities: a.capabilities,
+            isConnected: a.id == 'mock_psa_308',
+            isCheapElmClone: a.isCheapElmClone,
+            rssiDbm: a.rssiDbm,
+          ),
+      ];
+    }
+
+    return _discoverRealHardware();
+  }
+
+  static List<AdapterInfo> _discoverRealHardware() {
+    final ffi = RustFfiBridge.tryLoad();
+    final found = <AdapterInfo>[];
+    if (ffi != null) {
+      final res = ffi.call('discover_adapters');
+      if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
+        final data = res['data'] as Map<String, dynamic>;
+        final actiaList = (data['actia_usb'] as List?) ?? const [];
+        for (final raw in actiaList) {
+          if (raw is Map<String, dynamic>) {
+            final vid = (raw['vid'] as num?)?.toInt() ?? 0x103A;
+            final pid = (raw['pid'] as num?)?.toInt() ?? 0xF008;
+            final bus = raw['bus']?.toString() ?? '?';
+            final addr = raw['address']?.toString() ?? '?';
+            final vidHex = vid.toRadixString(16).toUpperCase().padLeft(4, '0');
+            final pidHex = pid.toRadixString(16).toUpperCase().padLeft(4, '0');
+            found.add(
+              AdapterInfo(
+                id: 'actia_usb_${bus}_$addr',
+                name: 'ACTIA Evolution XS / Lexia-3 USB ($vidHex:$pidHex)',
+                uri: 'actia-usb',
+                firmwareVersion: 'USB Bus $bus Dev $addr',
+                transport: AdapterTransport.actiaUsb,
+                capabilities: const AdapterCapabilities(
+                  supportsHsCan: true,
+                  supportsLsCanPins3And8: true,
+                  supportsKlinePin7: true,
+                  supportsKlineMux: true,
+                  supportsPsa2: true,
+                  supportsDoip: false,
+                  supportsStnExtensions: false,
+                  maxIsotpPayload: 8012,
+                ),
+              ),
+            );
+          }
+        }
+        final canList = (data['socketcan'] as List?) ?? const [];
+        for (final iface in canList) {
+          final name = iface.toString();
+          found.add(
+            AdapterInfo(
+              id: 'socketcan_$name',
+              name: 'Linux SocketCAN ($name)',
+              uri: 'socketcan://$name',
+              firmwareVersion: 'Kernel AF_CAN',
+              transport: AdapterTransport.socketCan,
+              capabilities: const AdapterCapabilities(
+                supportsHsCan: true,
+                supportsLsCanPins3And8: false,
+                supportsKlinePin7: false,
+                supportsKlineMux: false,
+                supportsPsa2: false,
+                supportsDoip: false,
+                supportsStnExtensions: false,
+                maxIsotpPayload: 4095,
+              ),
+            ),
+          );
+        }
+      }
+    }
+    return found;
   }
 
   void connect(String adapterId) {
+    final target = state.cast<AdapterInfo?>().firstWhere(
+          (a) => a?.id == adapterId,
+          orElse: () => null,
+        );
+    if (target == null) return;
+
+    String? liveFirmware;
+    String? errorMsg;
+
+    if (target.transport != AdapterTransport.mock) {
+      final ffi = RustFfiBridge.tryLoad();
+      if (ffi != null) {
+        final res = ffi.call('connect_adapter', {'spec': target.uri});
+        if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
+          final data = res['data'] as Map<String, dynamic>;
+          final caps = data['capabilities'] as Map<String, dynamic>?;
+          liveFirmware = caps?['firmware_version'] as String?;
+        } else {
+          errorMsg = res['error']?.toString() ?? 'Failed to open adapter';
+        }
+      }
+    }
+
+    if (errorMsg != null) {
+      _ref.read(busLogsProvider.notifier).addFrame(
+            BusLogFrame(
+              timestamp: DateTime.now(),
+              direction: 'RX',
+              layer: target.transport == AdapterTransport.actiaUsb
+                  ? 'ACTIA'
+                  : 'AT',
+              channel: target.name,
+              payloadHex: 'ERR',
+              decodedNote: errorMsg,
+            ),
+          );
+      return;
+    }
+
     state = [
       for (final a in state)
         AdapterInfo(
           id: a.id,
           name: a.name,
           uri: a.uri,
-          firmwareVersion: a.firmwareVersion,
+          firmwareVersion:
+              a.id == adapterId ? (liveFirmware ?? a.firmwareVersion) : a.firmwareVersion,
           transport: a.transport,
           capabilities: a.capabilities,
           isConnected: a.id == adapterId,
@@ -551,12 +661,13 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
                 : '4F 4B 20 43 4F 4E 4E 45 43 54 45 44',
             decodedNote: connected.isCheapElmClone
                 ? 'WARNING: ATFCSM 1 rejected (?) — PSA multi-frame flow control unsupported'
-                : 'Connected (${connected.firmwareVersion}) · +BAT 12.6V',
+                : 'Connected (${connected.firmwareVersion})',
           ),
         );
   }
 
   void disconnect() {
+    RustFfiBridge.tryLoad()?.call('disconnect_adapter');
     state = [
       for (final a in state)
         AdapterInfo(
@@ -575,6 +686,7 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
 
   void connectDemoMode() {
     _ref.read(fakeDataModeProvider.notifier).state = true;
+    state = _initialAdapters(true);
     connect('mock_psa_308');
     final demoVehicle = _initialGarageVehicles.first;
     _ref.read(activeGarageVehicleProvider.notifier).state = demoVehicle;
@@ -584,7 +696,29 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
 
   Future<void> rescan() async {
     _ref.read(busActivityProvider.notifier).pulseTx();
-    await Future<void>.delayed(const Duration(milliseconds: 350));
+    if (!_ref.read(fakeDataModeProvider)) {
+      final activeUri = state
+          .cast<AdapterInfo?>()
+          .firstWhere((a) => a?.isConnected == true, orElse: () => null)
+          ?.uri;
+      final real = _discoverRealHardware();
+      state = [
+        for (final a in real)
+          AdapterInfo(
+            id: a.id,
+            name: a.name,
+            uri: a.uri,
+            firmwareVersion: a.firmwareVersion,
+            transport: a.transport,
+            capabilities: a.capabilities,
+            isConnected: activeUri != null && a.uri == activeUri,
+            isCheapElmClone: a.isCheapElmClone,
+            rssiDbm: a.rssiDbm,
+          ),
+      ];
+    } else {
+      await Future<void>.delayed(const Duration(milliseconds: 350));
+    }
     _ref.read(busActivityProvider.notifier).pulseRx();
   }
 }

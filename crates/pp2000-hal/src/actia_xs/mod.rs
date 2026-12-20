@@ -97,7 +97,7 @@ impl<T: ActiaBulkTransport> ActiaXsChannel<T> {
         let (hdr, payload) =
             framing::transceive_frame(&mut self.transport, &cmd.header, &cmd.payload, cmd.timeout)
                 .await?;
-        if hdr.firm_status != 0x00 {
+        if hdr.firm_status != 0x00 && hdr.firm_status != 0x01 {
             return Err(HalError::Adapter(format!(
                 "VCI firmware error RL_StatusFirm=0x{:02X} for SUPER.PC cmd 0x{:02X}",
                 hdr.firm_status, cmd.header.cmd_code
@@ -225,7 +225,7 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
         let header = ActiaHeader::new(ch, CMD_ECU_TRANSCEIVE, request.len() as u16, 0x00);
         let (resp_hdr, resp_payload) =
             framing::transceive_frame(&mut self.transport, &header, request, timeout).await?;
-        if resp_hdr.firm_status != 0x00 {
+        if resp_hdr.firm_status != 0x00 && resp_hdr.firm_status != 0x01 {
             return Err(HalError::Adapter(format!(
                 "ECU transceive failed with RL_StatusFirm=0x{:02X}",
                 resp_hdr.firm_status
