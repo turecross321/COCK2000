@@ -534,6 +534,32 @@ VehicleAsset matchVehicleAssetFromVin(
   List<VehicleAsset> catalog,
 ) {
   final vin = rawVin.trim().toUpperCase();
+  final pool = catalog.isNotEmpty ? catalog : _fallbackVehicleAssets;
+
+  // K-Line fallback identifier from Engine ECU 21 80 hardware reference (e.g. PSA_KLINE_HW:9644955480)
+  if (vin.startsWith('PSA_KLINE_HW:')) {
+    final hw = vin.substring('PSA_KLINE_HW:'.length);
+    const hwModelMap = <String, String>{
+      '9644955480': '206', // Peugeot 206 MUX (ME7.4.4 / S2000)
+      '9644625680': '206',
+      '9648624280': '206',
+      '9652552380': '206',
+      '9640938680': '307',
+      '9644606180': '406',
+    };
+    final targetModel = hwModelMap[hw] ?? '206';
+    for (final a in pool) {
+      if (a.brand.toUpperCase() == 'PEUGEOT' &&
+          a.modelName.toLowerCase().startsWith(targetModel.toLowerCase())) {
+        return a;
+      }
+    }
+    return _fallbackVehicleAssets.firstWhere(
+      (a) => a.modelName == '206',
+      orElse: () => pool.first,
+    );
+  }
+
   final wmi = vin.length >= 3 ? vin.substring(0, 3) : '';
   final vds2 = vin.length >= 5 ? vin.substring(3, 5) : '';
 
@@ -599,7 +625,6 @@ VehicleAsset matchVehicleAssetFromVin(
     _ => null,
   };
 
-  final pool = catalog.isNotEmpty ? catalog : _fallbackVehicleAssets;
   final brandPool = pool.where((a) => a.brand.toUpperCase() == brand).toList();
   final searchPool = brandPool.isNotEmpty ? brandPool : pool;
 

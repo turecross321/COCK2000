@@ -748,6 +748,43 @@ impl VciActor {
             }
         }
 
+        // 4. Fallback: K-Line Pin 7 Engine ECU (Peugeot 206 MUX / 307 VAN / 406 / Partner).
+        // Tries KWP2000 21 81 (VIN) first; if unsupported, reads 21 80 PSA Hardware Ref
+        // (e.g. 9644955480 -> "PSA_KLINE_HW:9644955480") so the UI can still auto-select the car.
+        if ch.capabilities().supports_kline_pin7 {
+            if let Some(ecm_kline) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE") {
+                if let Ok(mut session) = EcuSession::connect(ch, &ecm_kline).await {
+                    if let Ok(vin) = session.read_vin().await {
+                        let _ = ch.close_bus().await;
+                        self.push_log(
+                            BusDirection::Info,
+                            Some("ECM_KLINE".into()),
+                            Some(ecm_kline.rx_id),
+                            hex::encode_upper(vin.as_bytes()),
+                            Some(format!("VIN read (K-Line): {vin}")),
+                        );
+                        return Ok(vin);
+                    }
+                    if let Ok(ident) = session.read_did_or_lid(0x80).await {
+                        let _ = ch.close_bus().await;
+                        if ident.len() >= 5 {
+                            let hw = hex::encode_upper(&ident[..5]);
+                            let tag = format!("PSA_KLINE_HW:{hw}");
+                            self.push_log(
+                                BusDirection::Info,
+                                Some("ECM_KLINE".into()),
+                                Some(ecm_kline.rx_id),
+                                hex::encode_upper(&ident),
+                                Some(format!("K-Line ECU identified: {tag}")),
+                            );
+                            return Ok(tag);
+                        }
+                    }
+                    let _ = ch.close_bus().await;
+                }
+            }
+        }
+
         Err(CoreError::Proto(
             pp2000_proto::ProtoError::UnexpectedResponse("unable to read VIN from ECM or BSI".into()),
         ))
