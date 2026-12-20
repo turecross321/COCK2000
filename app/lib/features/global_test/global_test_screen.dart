@@ -45,18 +45,60 @@ String _ecuCategoryFor(EcuNode ecu) {
 
 IconData _iconForEcu(EcuNode ecu) {
   final id = ecu.id.toLowerCase();
-  if (id.contains('edc') || id.contains('ecm')) return Icons.engineering_outlined;
-  if (id.contains('tcm') || id.contains('bva')) return Icons.settings_outlined;
-  if (id.contains('abs') || id.contains('esp')) return Icons.tire_repair_outlined;
-  if (id.contains('airbag')) return Icons.health_and_safety_outlined;
-  if (id.contains('dae')) return Icons.explore_outlined;
-  if (id.contains('bsi')) return Icons.developer_board_outlined;
-  if (id.contains('comb')) return Icons.speed_outlined;
+  if (id.contains('edc') || id.contains('ecm')) return Icons.engineering_rounded;
+  if (id.contains('tcm') || id.contains('bva')) return Icons.tune_rounded;
+  if (id.contains('abs') || id.contains('esp')) return Icons.tire_repair_rounded;
+  if (id.contains('airbag')) return Icons.health_and_safety_rounded;
+  if (id.contains('dae')) return Icons.explore_rounded;
+  if (id.contains('bsi')) return Icons.hub_rounded;
+  if (id.contains('comb')) return Icons.speed_rounded;
   if (id.contains('clim')) return Icons.ac_unit_rounded;
-  if (id.contains('radio')) return Icons.radio_outlined;
-  if (id.contains('aas')) return Icons.sensors_outlined;
-  if (id.contains('bsr')) return Icons.rv_hookup_outlined;
-  return Icons.memory_outlined;
+  if (id.contains('com200')) return Icons.toggle_on_rounded;
+  if (id.contains('radio')) return Icons.radio_rounded;
+  if (id.contains('aas')) return Icons.sensors_rounded;
+  if (id.contains('bsr')) return Icons.rv_hookup_rounded;
+  return Icons.memory_rounded;
+}
+
+String _descriptionForEcu(EcuNode ecu) {
+  final id = ecu.id.toLowerCase();
+  if (id.contains('bsi')) {
+    return 'Central body computer — locks, lights, immobilizer & bus gateway';
+  }
+  if (id.contains('edc') || id.contains('ecm')) {
+    return 'Engine management — fuel injection, turbo boost, EGR & DPF/FAP';
+  }
+  if (id.contains('tcm') || id.contains('bva')) {
+    return 'Transmission control — gear shifts, clutch actuator & torque';
+  }
+  if (id.contains('abs') || id.contains('esp')) {
+    return 'Braking & stability — wheel speed sensors, ABS pump & traction';
+  }
+  if (id.contains('airbag')) {
+    return 'Occupant safety — airbags, seatbelt pretensioners & impact sensors';
+  }
+  if (id.contains('dae')) {
+    return 'Electric power steering — assist motor & steering angle sensor';
+  }
+  if (id.contains('comb')) {
+    return 'Dashboard cluster — gauges, odometer, trip computer & warnings';
+  }
+  if (id.contains('clim')) {
+    return 'Climate & A/C — cabin temperature, blower fan & blend flaps';
+  }
+  if (id.contains('com200')) {
+    return 'Steering column — wiper/indicator stalks, horn & key transponder';
+  }
+  if (id.contains('radio')) {
+    return 'Infotainment — audio head unit, Bluetooth & multifunction display';
+  }
+  if (id.contains('aas')) {
+    return 'Parking assistance — front/rear bumper ultrasonic sensors';
+  }
+  if (id.contains('bsr')) {
+    return 'Trailer relay module — towbar lighting & trailer detection';
+  }
+  return '${ecu.family} control module (${ecu.protocol})';
 }
 
 class GlobalTestScreen extends ConsumerWidget {
@@ -435,7 +477,7 @@ class GlobalTestScreen extends ConsumerWidget {
                         crossAxisCount: cols,
                         mainAxisSpacing: 14,
                         crossAxisSpacing: 14,
-                        childAspectRatio: compact ? 2.2 : 1.9,
+                        childAspectRatio: compact ? 1.85 : 1.55,
                       ),
                       itemBuilder: (context, index) {
                         final ecu = filteredEcus[index];
@@ -526,59 +568,81 @@ class _BigComputerCardState extends State<_BigComputerCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Row(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Container(
-                      width: 36,
-                      height: 36,
+                      width: 52,
+                      height: 52,
                       decoration: BoxDecoration(
-                        color: c.surfaceInset,
-                        borderRadius: BorderRadius.circular(9),
+                        color: hasFaults
+                            ? c.statusFault.withAlpha(24)
+                            : c.accentCobalt.withAlpha(22),
+                        borderRadius: BorderRadius.circular(12),
                       ),
                       child: Icon(
                         _iconForEcu(ecu),
-                        size: 20,
-                        color: hasFaults ? c.statusFault : c.textPrimary,
+                        size: 30,
+                        color: hasFaults
+                            ? c.statusFault
+                            : (isAbsent ? c.statusMuted : c.accentCobalt),
                       ),
                     ),
                     const Spacer(),
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        color: dotColor,
-                      ),
-                    ),
-                    const SizedBox(width: 6),
-                    Text(
-                      statusLabel,
-                      style: monoStyle(
-                        fontSize: 12,
-                        fontWeight: hasFaults ? FontWeight.w600 : FontWeight.w500,
-                        color: hasFaults ? c.statusFault : c.textSecondary,
-                      ),
+                    Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Container(
+                          width: 7,
+                          height: 7,
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: dotColor,
+                          ),
+                        ),
+                        const SizedBox(width: 6),
+                        Text(
+                          statusLabel,
+                          style: monoStyle(
+                            fontSize: 12,
+                            fontWeight:
+                                hasFaults ? FontWeight.w600 : FontWeight.w500,
+                            color: hasFaults ? c.statusFault : c.textSecondary,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
                 ),
                 const Spacer(),
                 Text(
                   ecu.name,
-                  maxLines: 2,
+                  maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
-                    fontSize: 15,
+                    fontSize: 15.5,
                     fontWeight: FontWeight.w600,
                     color: c.textPrimary,
                     height: 1.2,
                   ),
                 ),
-                const SizedBox(height: 6),
+                const SizedBox(height: 5),
                 Text(
-                  ecu.identification ?? '${widget.category} · $txHex/$rxHex',
+                  _descriptionForEcu(ecu),
+                  maxLines: 2,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 12.5,
+                    color: c.textSecondary,
+                    height: 1.3,
+                  ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  '${widget.category} · $txHex/$rxHex${ecu.identification != null ? ' · ${ecu.identification}' : ''}',
                   maxLines: 1,
                   overflow: TextOverflow.ellipsis,
                   style: monoStyle(
-                    fontSize: 11.5,
+                    fontSize: 11,
                     color: c.statusMuted,
                   ),
                 ),
