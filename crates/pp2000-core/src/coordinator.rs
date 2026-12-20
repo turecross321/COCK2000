@@ -594,6 +594,11 @@ impl VciActor {
             }
             CoordinatorCommand::ReadVin { reply } => {
                 self.live_session = None;
+                if self.active_ecu_id.take().as_deref() == Some("LIVE_ECM") {
+                    if let Some(ch) = self.channel.as_mut() {
+                        let _ = ch.close_bus().await;
+                    }
+                }
                 let res = self.read_vin_impl().await;
                 let _ = reply.send(res);
             }
@@ -612,6 +617,11 @@ impl VciActor {
                 reply,
             } => {
                 self.live_session = None;
+                if self.active_ecu_id.take().as_deref() == Some("LIVE_ECM") {
+                    if let Some(ch) = self.channel.as_mut() {
+                        let _ = ch.close_bus().await;
+                    }
+                }
                 if self.channel.is_none() {
                     let _ = reply.send(Err(CoreError::NotConnected));
                     return;
@@ -621,11 +631,21 @@ impl VciActor {
             }
             CoordinatorCommand::ReadEcuDtcs { ecu_id, reply } => {
                 self.live_session = None;
+                if self.active_ecu_id.take().as_deref() == Some("LIVE_ECM") {
+                    if let Some(ch) = self.channel.as_mut() {
+                        let _ = ch.close_bus().await;
+                    }
+                }
                 let res = self.read_ecu_dtcs_impl(&ecu_id).await;
                 let _ = reply.send(res);
             }
             CoordinatorCommand::ClearEcuDtcs { ecu_id, reply } => {
                 self.live_session = None;
+                if self.active_ecu_id.take().as_deref() == Some("LIVE_ECM") {
+                    if let Some(ch) = self.channel.as_mut() {
+                        let _ = ch.close_bus().await;
+                    }
+                }
                 let res = self.clear_ecu_dtcs_impl(&ecu_id).await;
                 let _ = reply.send(res);
             }
@@ -865,39 +885,6 @@ impl VciActor {
                 .map(|s| s.to_ascii_uppercase().contains("KLINE"))
                 .unwrap_or(false);
 
-        let mut bus_opened = false;
-        if prefer_kline && ch.capabilities().supports_kline_pin7 {
-            if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE") {
-                if ch.open_bus(ecm.bus_config()).await.is_ok() {
-                    bus_opened = true;
-                }
-            }
-        }
-        if !bus_opened && !prefer_kline && ch.capabilities().supports_hs_can {
-            let obd_cfg = pp2000_hal::traits::BusConfig::CanIsoTp {
-                baud: 500_000,
-                pins: pp2000_hal::traits::CanPinPair::Pins6And14,
-                tx_id: 0x7DF,
-                rx_id: 0x7E8,
-                extended_id: false,
-                pad_frames: true,
-            };
-            if ch.open_bus(obd_cfg).await.is_ok() {
-                bus_opened = true;
-            }
-        }
-        if !bus_opened && ch.capabilities().supports_kline_pin7 {
-            if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE") {
-                if ch.open_bus(ecm.bus_config()).await.is_ok() {
-                    bus_opened = true;
-                }
-            }
-        }
-
-        if !bus_opened {
-            return Ok(readings);
-        }
-
         // Standard SAE J1979 Mode 01 PIDs supported over both KWP2000 K-Line & CAN ISO-TP.
         const PIDS: &[(u8, &str, &str, &str, f64, f64)] = &[
             (0x0C, "rpm", "Engine Speed", "rpm", 0.0, 6500.0),
@@ -911,40 +898,96 @@ impl VciActor {
             (0x14, "o2_b1s1", "O2 Sensor (Bank 1 Sensor 1)", "V", 0.0, 1.2),
         ];
 
-        for &(pid, id, name, unit, min_nom, max_nom) in PIDS {
-            if let Ok(resp) = ch.transceive(&[0x01, pid], Duration::from_millis(700)).await {
-                if resp.len() >= 3 && resp[0] == 0x41 && resp[1] == pid {
-                    let a = resp[2] as f64;
-                    let b = resp.get(3).copied().unwrap_or(0) as f64;
-                    let decoded = match pid {
-                        0x0C if resp.len() >= 4 => ((a * 256.0) + b) / 4.0,
-                        0x05 | 0x0F => a - 40.0,
-                        0x0B | 0x0D => a,
-                        0x11 | 0x04 => (a * 100.0 / 255.0 * 10.0).round() / 10.0,
-                        0x0E => (a / 2.0) - 64.0,
-                        0x14 => (a / 200.0 * 1000.0).round() / 1000.0,
-                        _ => continue,
-                    };
-                    readings.push(LivePidReading {
-                        id: id.into(),
-                        ecu_id: "ECM".into(),
-                        name: name.into(),
-                        did_hex: format!("01 {pid:02X}"),
-                        unit: unit.into(),
-                        value: decoded,
-                        min_nominal: min_nom,
-                        max_nominal: max_nom,
-                        raw_hex: resp[2..]
-                            .iter()
-                            .map(|byte| format!("{byte:02X}"))
-                            .collect::<Vec<_>>()
-                            .join(" "),
-                    });
+        // Reuse an already-open live session if active so we don't re-run 2.5s 5-baud init
+        // on every poll tick; if nothing answers, open (or re-open) the bus once and retry.
+        let mut bus_already_open = self.active_ecu_id.as_deref() == Some("LIVE_ECM");
+        for attempt in 0..2 {
+            if !bus_already_open {
+                let mut opened = false;
+                if prefer_kline && ch.capabilities().supports_kline_pin7 {
+                    if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE")
+                    {
+                        if ch.open_bus(ecm.bus_config()).await.is_ok() {
+                            opened = true;
+                        }
+                    }
                 }
+                if !opened && !prefer_kline && ch.capabilities().supports_hs_can {
+                    let obd_cfg = pp2000_hal::traits::BusConfig::CanIsoTp {
+                        baud: 500_000,
+                        pins: pp2000_hal::traits::CanPinPair::Pins6And14,
+                        tx_id: 0x7DF,
+                        rx_id: 0x7E8,
+                        extended_id: false,
+                        pad_frames: true,
+                    };
+                    if ch.open_bus(obd_cfg).await.is_ok() {
+                        opened = true;
+                    }
+                }
+                if !opened && ch.capabilities().supports_kline_pin7 {
+                    if let Some(ecm) = psa_kline_catalog().into_iter().find(|t| t.id == "ECM_KLINE")
+                    {
+                        if ch.open_bus(ecm.bus_config()).await.is_ok() {
+                            opened = true;
+                        }
+                    }
+                }
+                if !opened {
+                    self.active_ecu_id = None;
+                    return Ok(readings);
+                }
+                self.active_ecu_id = Some("LIVE_ECM".into());
+                bus_already_open = true;
+            }
+
+            let before_len = readings.len();
+            for &(pid, id, name, unit, min_nom, max_nom) in PIDS {
+                if let Ok(resp) = ch.transceive(&[0x01, pid], Duration::from_millis(700)).await {
+                    if resp.len() >= 3 && resp[0] == 0x41 && resp[1] == pid {
+                        let a = resp[2] as f64;
+                        let b = resp.get(3).copied().unwrap_or(0) as f64;
+                        let decoded = match pid {
+                            0x0C if resp.len() >= 4 => ((a * 256.0) + b) / 4.0,
+                            0x05 | 0x0F => a - 40.0,
+                            0x0B | 0x0D => a,
+                            0x11 | 0x04 => (a * 100.0 / 255.0 * 10.0).round() / 10.0,
+                            0x0E => (a / 2.0) - 64.0,
+                            0x14 => (a / 200.0 * 1000.0).round() / 1000.0,
+                            _ => continue,
+                        };
+                        readings.push(LivePidReading {
+                            id: id.into(),
+                            ecu_id: "ECM".into(),
+                            name: name.into(),
+                            did_hex: format!("01 {pid:02X}"),
+                            unit: unit.into(),
+                            value: decoded,
+                            min_nominal: min_nom,
+                            max_nominal: max_nom,
+                            raw_hex: resp[2..]
+                                .iter()
+                                .map(|byte| format!("{byte:02X}"))
+                                .collect::<Vec<_>>()
+                                .join(" "),
+                        });
+                    }
+                }
+            }
+
+            if readings.len() > before_len {
+                // Keep the session open for the next poll tick!
+                break;
+            }
+            // Stale session: close and retry once with a fresh init.
+            let _ = ch.close_bus().await;
+            self.active_ecu_id = None;
+            bus_already_open = false;
+            if attempt == 1 {
+                break;
             }
         }
 
-        let _ = ch.close_bus().await;
         Ok(readings)
     }
 

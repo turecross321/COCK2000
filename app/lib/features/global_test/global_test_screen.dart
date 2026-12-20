@@ -220,6 +220,7 @@ class GlobalTestScreen extends ConsumerWidget {
     final ecus = ref.watch(ecuNodesProvider);
     final isRunning = ref.watch(globalTestRunningProvider);
     final progress = ref.watch(globalTestProgressProvider);
+    final scanStage = ref.watch(globalScanStageProvider);
     final selectedEcuId = ref.watch(selectedEcuIdProvider);
     final isTopology = ref.watch(_isTopologyViewProvider);
     final adapter = ref.watch(activeAdapterProvider);
@@ -365,17 +366,33 @@ class GlobalTestScreen extends ConsumerWidget {
 
             if (isRunning)
               TweenAnimationBuilder<double>(
-                tween: Tween<double>(end: progress),
-                duration: const Duration(milliseconds: 200),
+                tween: Tween<double>(
+                  end: scanStage.total > 0 ? scanStage.progress : progress,
+                ),
+                duration: const Duration(milliseconds: 240),
                 builder: (_, value, __) => LinearProgressIndicator(
                   value: value,
-                  minHeight: 2,
+                  minHeight: 3,
                   backgroundColor: wc.borderSubtle,
                   valueColor: AlwaysStoppedAnimation<Color>(wc.accentCobalt),
                 ),
               )
             else
               Divider(height: 1, color: wc.borderSubtle),
+
+            // Live Step-by-Step Scan Progress / Completion Banner
+            if (isRunning || scanStage.completed || scanStage.cancelled)
+              Padding(
+                padding: EdgeInsets.fromLTRB(pad, 14, pad, 0),
+                child: _ScanStatusBanner(
+                  stage: scanStage,
+                  isRunning: isRunning,
+                  fallbackProgress: progress,
+                  onDismiss: () => ref
+                      .read(globalScanStageProvider.notifier)
+                      .state = const GlobalScanStage(),
+                ),
+              ),
 
             // Quiet single-line correlation note
             if (correlation != null)
@@ -520,12 +537,17 @@ class _BigComputerCardState extends State<_BigComputerCard> {
           duration: const Duration(milliseconds: 140),
           padding: const EdgeInsets.all(18),
           decoration: BoxDecoration(
-            color: _hovered && !isAbsent ? c.surfaceInset : c.surfaceCard,
+            color: isScanning
+                ? c.accentCobalt.withAlpha(14)
+                : (_hovered && !isAbsent ? c.surfaceInset : c.surfaceCard),
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: _hovered && !isAbsent
-                  ? c.accentCobalt.withAlpha(180)
-                  : c.borderSubtle,
+              width: isScanning ? 1.5 : 1.0,
+              color: isScanning
+                  ? c.accentCobalt
+                  : (_hovered && !isAbsent
+                      ? c.accentCobalt.withAlpha(180)
+                      : c.borderSubtle),
             ),
           ),
           child: Opacity(
@@ -561,22 +583,37 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                     Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
-                        Container(
-                          width: 7,
-                          height: 7,
-                          decoration: BoxDecoration(
-                            shape: BoxShape.circle,
-                            color: dotColor,
+                        if (isScanning) ...[
+                          SizedBox(
+                            width: 11,
+                            height: 11,
+                            child: CircularProgressIndicator(
+                              strokeWidth: 1.8,
+                              color: c.accentCobalt,
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
+                          const SizedBox(width: 7),
+                        ] else ...[
+                          Container(
+                            width: 7,
+                            height: 7,
+                            decoration: BoxDecoration(
+                              shape: BoxShape.circle,
+                              color: dotColor,
+                            ),
+                          ),
+                          const SizedBox(width: 6),
+                        ],
                         Text(
                           statusLabel,
                           style: monoStyle(
                             fontSize: 12,
-                            fontWeight:
-                                hasFaults ? FontWeight.w600 : FontWeight.w500,
-                            color: hasFaults ? c.statusFault : c.textSecondary,
+                            fontWeight: (hasFaults || isScanning)
+                                ? FontWeight.w600
+                                : FontWeight.w500,
+                            color: isScanning
+                                ? c.accentCobalt
+                                : (hasFaults ? c.statusFault : c.textSecondary),
                           ),
                         ),
                       ],
@@ -597,12 +634,14 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                 ),
                 const SizedBox(height: 5),
                 Text(
-                  _descriptionForEcu(ecu),
+                  ecu.identification ?? _descriptionForEcu(ecu),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 12.5,
-                    color: c.textSecondary,
+                    color: ecu.identification != null
+                        ? c.textPrimary
+                        : c.textSecondary,
                     height: 1.3,
                   ),
                 ),
@@ -611,7 +650,9 @@ class _BigComputerCardState extends State<_BigComputerCard> {
                   children: [
                     Expanded(
                       child: Text(
-                        '${ecu.id} · ${widget.category} · $txHex/$rxHex',
+                        ecu.status == EcuScanStatus.present
+                            ? '${ecu.protocol} · ${widget.category}'
+                            : '${widget.category} · ${ecu.protocol}',
                         maxLines: 1,
                         overflow: TextOverflow.ellipsis,
                         style: monoStyle(
@@ -654,6 +695,132 @@ class _BigComputerCardState extends State<_BigComputerCard> {
             ),
           ),
         ),
+      ),
+    );
+  }
+}
+
+class _ScanStatusBanner extends StatelessWidget {
+  final GlobalScanStage stage;
+  final bool isRunning;
+  final double fallbackProgress;
+  final VoidCallback onDismiss;
+
+  const _ScanStatusBanner({
+    required this.stage,
+    required this.isRunning,
+    required this.fallbackProgress,
+    required this.onDismiss,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.workshopColors;
+    final pct = ((stage.total > 0 ? stage.progress : fallbackProgress) * 100)
+        .round()
+        .clamp(0, 100);
+
+    final Color accent;
+    final IconData icon;
+    final String headline;
+    final String detail;
+
+    if (isRunning) {
+      accent = c.accentCobalt;
+      icon = Icons.radar_rounded;
+      final stepLabel = stage.total > 0
+          ? 'Scanning ${stage.currentIndex + 1} of ${stage.total}'
+          : 'Scanning vehicle';
+      headline = stage.currentEcuName.isNotEmpty
+          ? '$stepLabel — ${stage.currentEcuName}'
+          : '$stepLabel…';
+      detail = stage.currentBusHint.isNotEmpty
+          ? (stage.lastResultNote != null
+              ? '${stage.currentBusHint}  ·  Last: ${stage.lastResultNote}'
+              : stage.currentBusHint)
+          : 'Probing vehicle computers one by one…';
+    } else if (stage.cancelled) {
+      accent = c.statusWarn;
+      icon = Icons.stop_circle_outlined;
+      headline = 'Scan stopped';
+      detail =
+          '${stage.foundCount} responded · ${stage.faultCount} ${stage.faultCount == 1 ? 'fault' : 'faults'} · ${stage.absentCount} no dialogue';
+    } else {
+      accent = stage.faultCount > 0 ? c.statusFault : c.statusOk;
+      icon = stage.faultCount > 0
+          ? Icons.warning_amber_rounded
+          : Icons.check_circle_outline_rounded;
+      headline = stage.faultCount > 0
+          ? 'Full scan complete — ${stage.faultCount} ${stage.faultCount == 1 ? 'fault' : 'faults'} found'
+          : 'Full scan complete — No faults found';
+      detail =
+          '${stage.foundCount} of ${stage.total} computers responded · ${stage.absentCount} not fitted / no dialogue';
+    }
+
+    return Container(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+      decoration: BoxDecoration(
+        color: accent.withAlpha(14),
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: accent.withAlpha(90)),
+      ),
+      child: Row(
+        children: [
+          if (isRunning)
+            SizedBox(
+              width: 18,
+              height: 18,
+              child: CircularProgressIndicator(
+                strokeWidth: 2.2,
+                color: accent,
+              ),
+            )
+          else
+            Icon(icon, size: 20, color: accent),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  headline,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                    fontSize: 13.5,
+                    fontWeight: FontWeight.w600,
+                    color: c.textPrimary,
+                  ),
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  detail,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: monoStyle(fontSize: 11.5, color: c.textSecondary),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 12),
+          if (isRunning)
+            Text(
+              '$pct%',
+              style: monoStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: accent,
+              ),
+            )
+          else
+            IconButton(
+              icon: Icon(Icons.close_rounded, size: 16, color: c.textSecondary),
+              padding: EdgeInsets.zero,
+              constraints: const BoxConstraints(minWidth: 28, minHeight: 28),
+              tooltip: 'Dismiss',
+              onPressed: onDismiss,
+            ),
+        ],
       ),
     );
   }

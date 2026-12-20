@@ -526,14 +526,25 @@ class _TelecodingSettingRow extends StatelessWidget {
                         ),
                         overflow: TextOverflow.ellipsis,
                       ),
-                      const SizedBox(height: 2),
+                      if (param.description.isNotEmpty) ...[
+                        const SizedBox(height: 3),
+                        Text(
+                          param.description,
+                          style: TextStyle(
+                            fontSize: 12,
+                            color: wc.textSecondary,
+                            height: 1.35,
+                          ),
+                        ),
+                      ],
+                      const SizedBox(height: 4),
                       Text(
                         param.isDirty
                             ? 'Zone ${param.rawZoneHex} · was ${param.currentValue}'
                             : 'Zone ${param.rawZoneHex}',
                         style: monoStyle(
-                          fontSize: 11.5,
-                          color: wc.textSecondary,
+                          fontSize: 11,
+                          color: wc.statusMuted,
                         ),
                       ),
                     ],

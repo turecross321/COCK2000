@@ -299,6 +299,7 @@ class BusLogFrame {
 class TelecodingParam {
   final String key;
   final String label;
+  final String description;
   final String group;
   final String currentValue;
   final String? stagedValue;
@@ -308,6 +309,7 @@ class TelecodingParam {
   const TelecodingParam({
     required this.key,
     required this.label,
+    this.description = '',
     required this.group,
     required this.currentValue,
     this.stagedValue,
@@ -321,6 +323,7 @@ class TelecodingParam {
     return TelecodingParam(
       key: key,
       label: label,
+      description: description,
       group: group,
       currentValue: currentValue ?? this.currentValue,
       stagedValue: clearStaged ? null : (stagedValue ?? this.stagedValue),

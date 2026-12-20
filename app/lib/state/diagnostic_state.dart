@@ -1389,7 +1389,46 @@ List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
       ),
     ];
 
+@immutable
+class GlobalScanStage {
+  final bool isRunning;
+  final bool completed;
+  final bool cancelled;
+  final int currentIndex;
+  final int total;
+  final String currentEcuName;
+  final String currentBusHint;
+  final String? lastResultNote;
+  final int foundCount;
+  final int faultCount;
+  final int absentCount;
+
+  const GlobalScanStage({
+    this.isRunning = false,
+    this.completed = false,
+    this.cancelled = false,
+    this.currentIndex = 0,
+    this.total = 0,
+    this.currentEcuName = '',
+    this.currentBusHint = '',
+    this.lastResultNote,
+    this.foundCount = 0,
+    this.faultCount = 0,
+    this.absentCount = 0,
+  });
+
+  double get progress {
+    if (total <= 0) return 0.0;
+    if (completed) return 1.0;
+    return (currentIndex / total).clamp(0.0, 1.0);
+  }
+}
+
 final globalTestRunningProvider = StateProvider<bool>((ref) => false);
+
+final globalScanStageProvider = StateProvider<GlobalScanStage>(
+  (ref) => const GlobalScanStage(),
+);
 
 class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
   final Ref _ref;
@@ -1419,24 +1458,40 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       final activeVehicle = _ref.read(activeGarageVehicleProvider);
       final isKlineCar = _isKlineVehicle(activeVehicle);
       final rustIds = _rustCatalogIdsForUiEcu(ecuId, preferKline: isKlineCar);
-      List<dynamic>? foundDtcs;
+      Map<String, dynamic>? matched;
       String? lastErr;
       for (final rid in rustIds) {
-        final res = await RustFfiBridge.callAsync('read_dtcs_json', {'ecu_id': rid});
+        final res = await RustFfiBridge.callAsync(
+          'probe_single_ecu_json',
+          {'ecu_id': rid},
+        );
         if (!mounted) return;
-        if (res != null && res['ok'] == true && res['data'] is List) {
-          foundDtcs = res['data'] as List;
-          break;
+        if (res != null && res['ok'] == true && res['data'] is Map<String, dynamic>) {
+          final data = res['data'] as Map<String, dynamic>;
+          if (data['responded'] == true || data['present'] == true) {
+            matched = data;
+            break;
+          }
+          lastErr = data['error']?.toString();
+        } else {
+          lastErr = res?['error']?.toString();
         }
-        lastErr = res?['error']?.toString();
       }
       _ref.read(busActivityProvider.notifier).pulseRx();
-      if (foundDtcs != null) {
-        final dtcs = _parseDtcList(foundDtcs, ecuId);
+      if (matched != null) {
+        final ident = _formatPsaIdentification(matched['identification']);
+        final proto = matched['detected_protocol']?.toString();
+        final dtcs = _parseDtcList((matched['dtcs'] as List?) ?? const [], ecuId);
         state = [
           for (final e in state)
             if (e.id == ecuId)
-              e.copyWith(status: EcuScanStatus.present, dtcs: dtcs)
+              e.copyWith(
+                name: _resolvedEcuName(e, ident),
+                protocol: proto ?? e.protocol,
+                status: EcuScanStatus.present,
+                identification: ident,
+                dtcs: dtcs,
+              )
             else
               e,
         ];
@@ -1581,6 +1636,18 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
     return items;
   }
 
+  static String _busHintForRustId(String rustId) => switch (rustId) {
+        'ECM_KLINE' => 'K-Line Pin 7 · 5-Baud KWP2000',
+        'BSI_KLINE' => 'K-Line Pin 11 · Fast Init 25ms',
+        'ABS_KLINE' => 'K-Line Pin 12 · Fast Init 25ms',
+        'AIRBAG_KLINE' => 'K-Line Pin 13 · KWP2000',
+        'BVA_KLINE' => 'K-Line Pin 3 · KWP2000',
+        'BSI' => 'HS-CAN 500k · Pins 6/14',
+        'ECM_UDS' => 'HS-CAN 500k · UDS',
+        'ECM_KWP' => 'HS-CAN 500k · KWP2000',
+        _ => 'PSA Diagnostic Bus',
+      };
+
   Future<void> startGlobalTest() async {
     if (_ref.read(globalTestRunningProvider)) return;
     _cancelRequested = false;
@@ -1588,90 +1655,152 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
 
     final adapter = _ref.read(activeAdapterProvider);
 
-    // Real hardware path via Rust FFI
+    // Real hardware path via Rust FFI — step-by-step per ECU for live progress
     if (adapter != null && adapter.transport != AdapterTransport.mock) {
-      state = [
-        for (final e in state) e.copyWith(status: EcuScanStatus.scanning),
-      ];
-      _ref.read(busActivityProvider.notifier).pulseTx();
       final activeVehicle = _ref.read(activeGarageVehicleProvider);
-      final busMode = _isKlineVehicle(activeVehicle) ? 'kline' : 'auto';
-      final res = await RustFfiBridge.callAsync(
-        'run_global_test_json',
-        {'bus_mode': busMode},
-      );
-      if (res != null) {
+      final isKlineCar = _isKlineVehicle(activeVehicle);
+
+      // Reset all computers to pending first so only the active card spins.
+      state = [
+        for (final e in state)
+          e.copyWith(status: EcuScanStatus.pending, dtcs: const []),
+      ];
+
+      // Determine the ordered scan queue relevant to this vehicle's bus.
+      final queue = <EcuNode>[
+        for (final ecu in state)
+          if (!isKlineCar ||
+              const {'EDC16C34', 'BSI2004', 'ESP_MK60', 'AIRBAG_RBG'}
+                  .contains(ecu.id))
+            ecu,
+      ];
+
+      int foundCount = 0;
+      int faultCount = 0;
+      int absentCount = 0;
+      String? lastNote;
+
+      for (var i = 0; i < queue.length; i++) {
+        if (_cancelRequested || !mounted) break;
+
+        final ecu = queue[i];
+        final rustIds =
+            _rustCatalogIdsForUiEcu(ecu.id, preferKline: isKlineCar);
+        final primaryRustId = rustIds.isNotEmpty ? rustIds.first : ecu.id;
+
+        _ref.read(globalScanStageProvider.notifier).state = GlobalScanStage(
+          isRunning: true,
+          currentIndex: i,
+          total: queue.length,
+          currentEcuName: ecu.name,
+          currentBusHint: _busHintForRustId(primaryRustId),
+          lastResultNote: lastNote,
+          foundCount: foundCount,
+          faultCount: faultCount,
+          absentCount: absentCount,
+        );
+
+        state = [
+          for (final e in state)
+            if (e.id == ecu.id)
+              e.copyWith(status: EcuScanStatus.scanning)
+            else
+              e,
+        ];
+        _ref.read(busActivityProvider.notifier).pulseTx();
+
+        Map<String, dynamic>? matched;
+        for (final rid in rustIds) {
+          if (_cancelRequested || !mounted) break;
+          final res = await RustFfiBridge.callAsync(
+            'probe_single_ecu_json',
+            {'ecu_id': rid},
+          );
+          if (!mounted) return;
+          if (res != null &&
+              res['ok'] == true &&
+              res['data'] is Map<String, dynamic>) {
+            final data = res['data'] as Map<String, dynamic>;
+            if (data['responded'] == true || data['present'] == true) {
+              matched = data;
+              break;
+            }
+          }
+        }
         if (!mounted) return;
         _ref.read(busActivityProvider.notifier).pulseRx();
 
-        if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
-          final data = res['data'] as Map<String, dynamic>;
-          final results = (data['results'] as List?) ?? const [];
-          final byId = <String, Map<String, dynamic>>{};
-          for (final item in results) {
-            if (item is Map<String, dynamic>) {
-              final target = item['target'] as Map<String, dynamic>?;
-              final id = target?['id']?.toString() ?? item['ecu_id']?.toString();
-              if (id != null) byId[id] = item;
-            }
-          }
+        if (matched != null) {
+          final ident = _formatPsaIdentification(matched['identification']);
+          final proto = matched['detected_protocol']?.toString();
+          final dtcs = _parseDtcList(
+            (matched['dtcs'] as List?) ?? const [],
+            ecu.id,
+          );
+          final resolvedName = _resolvedEcuName(ecu, ident);
+          foundCount++;
+          faultCount += dtcs.length;
+          lastNote = dtcs.isEmpty
+              ? '$resolvedName — OK (0 faults)'
+              : '$resolvedName — ${dtcs.length} ${dtcs.length == 1 ? 'fault' : 'faults'}';
           state = [
-            for (final ecu in state)
-              () {
-                Map<String, dynamic>? matched;
-                for (final rid in _rustCatalogIdsForUiEcu(ecu.id)) {
-                  final candidate = byId[rid];
-                  if (candidate != null) {
-                    if (candidate['responded'] == true || candidate['present'] == true) {
-                      matched = candidate;
-                      break;
-                    }
-                    matched ??= candidate;
-                  }
-                }
-                if (matched != null &&
-                    (matched['responded'] == true || matched['present'] == true)) {
-                  final ident = _formatPsaIdentification(matched['identification']);
-                  final proto = matched['detected_protocol']?.toString();
-                  return ecu.copyWith(
-                    name: _resolvedEcuName(ecu, ident),
-                    protocol: proto ?? ecu.protocol,
-                    status: EcuScanStatus.present,
-                    identification: ident,
-                    dtcs: _parseDtcList(
-                      (matched['dtcs'] as List?) ?? const [],
-                      ecu.id,
-                    ),
-                  );
-                }
-                return ecu.copyWith(status: EcuScanStatus.absent, dtcs: const []);
-              }(),
+            for (final e in state)
+              if (e.id == ecu.id)
+                e.copyWith(
+                  name: resolvedName,
+                  protocol: proto ?? e.protocol,
+                  status: EcuScanStatus.present,
+                  identification: ident,
+                  dtcs: dtcs,
+                )
+              else
+                e,
           ];
         } else {
-          final err = res['error']?.toString() ?? 'Global Test failed';
-          _ref.read(busLogsProvider.notifier).addFrame(
-                BusLogFrame(
-                  timestamp: DateTime.now(),
-                  direction: 'RX',
-                  layer: 'ACTIA',
-                  channel: 'GLOBAL',
-                  payloadHex: 'ERR',
-                  decodedNote: err,
-                ),
-              );
+          absentCount++;
+          lastNote = '${ecu.name} — No dialogue';
           state = [
-            for (final e in state) e.copyWith(status: EcuScanStatus.absent),
+            for (final e in state)
+              if (e.id == ecu.id)
+                e.copyWith(status: EcuScanStatus.absent, dtcs: const [])
+              else
+                e,
           ];
         }
-
-        _ref.read(globalTestRunningProvider.notifier).state = false;
-        final totalDtcs = state.fold<int>(0, (sum, e) => sum + e.dtcCount);
-        final activeVehicle = _ref.read(activeGarageVehicleProvider);
-        _ref
-            .read(garageVehiclesProvider.notifier)
-            .updateDtcCount(activeVehicle.vin, totalDtcs);
-        return;
       }
+
+      if (!mounted) return;
+      // Mark non-queued CAN-only modules as absent on K-Line vehicles after scan finishes.
+      if (!_cancelRequested && isKlineCar) {
+        final queuedIds = queue.map((e) => e.id).toSet();
+        state = [
+          for (final e in state)
+            if (!queuedIds.contains(e.id) && e.status == EcuScanStatus.pending)
+              e.copyWith(status: EcuScanStatus.absent, dtcs: const [])
+            else
+              e,
+        ];
+      }
+
+      _ref.read(globalScanStageProvider.notifier).state = GlobalScanStage(
+        isRunning: false,
+        completed: !_cancelRequested,
+        cancelled: _cancelRequested,
+        currentIndex: queue.length,
+        total: queue.length,
+        currentEcuName: '',
+        currentBusHint: '',
+        lastResultNote: lastNote,
+        foundCount: foundCount,
+        faultCount: faultCount,
+        absentCount: absentCount,
+      );
+      _ref.read(globalTestRunningProvider.notifier).state = false;
+      final totalDtcs = state.fold<int>(0, (sum, e) => sum + e.dtcCount);
+      _ref
+          .read(garageVehiclesProvider.notifier)
+          .updateDtcCount(activeVehicle.vin, totalDtcs);
+      return;
     }
 
     final supportsLsCan = adapter?.capabilities.supportsLsCanPins3And8 ?? true;
@@ -2329,6 +2458,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_cruise_control',
     label: 'Cruise Control & Speed Limiter',
+    description:
+        'Enables the steering-column cruise control (RVV) and speed limiter (LVV) stalk. Requires the stalk, 4-wire brake switch, and clutch switch to be fitted, plus matching Engine ECU coding.',
     group: 'Driving Assistance',
     currentValue: 'Absent',
     allowedValues: ['Absent', 'Cruise Control Only', 'Cruise + Speed Limiter'],
@@ -2337,6 +2468,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_drl',
     label: 'Daytime Running Lights (DRL)',
+    description:
+        'Automatically switches on daytime lights whenever the engine is running (Scandinavian mode uses dipped beams + tail lights; dedicated mode uses separate DRL bulbs if fitted).',
     group: 'Lighting & Visibility',
     currentValue: 'Disabled',
     allowedValues: ['Disabled', 'Dedicated DRL Bulbs', 'Dipped Beam DRL'],
@@ -2345,6 +2478,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_auto_lock',
     label: 'Automatic Door Locking (>10 km/h)',
+    description:
+        'Automatically locks all doors and the boot once the car exceeds 10 km/h. Doors still unlock immediately from the inside handle or in a collision.',
     group: 'Access & Security',
     currentValue: 'Enabled',
     allowedValues: ['Disabled', 'Enabled'],
@@ -2353,6 +2488,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_rear_wiper_rev',
     label: 'Rear Wiper Auto-Wipe on Reverse',
+    description:
+        'Automatically sweeps the rear wiper when reverse gear is engaged while the front wipers are active.',
     group: 'Lighting & Visibility',
     currentValue: 'Enabled',
     allowedValues: ['Disabled', 'Enabled'],
@@ -2361,6 +2498,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_follow_me_home',
     label: 'Follow-Me-Home Headlights',
+    description:
+        'Keeps dipped-beam headlights illuminated for the chosen duration after switching off the ignition and flashing the main beam stalk.',
     group: 'Lighting & Visibility',
     currentValue: '30 seconds',
     allowedValues: ['Disabled', '15 seconds', '30 seconds', '60 seconds'],
@@ -2369,6 +2508,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_rd4_aux1',
     label: 'RD4 AUX1 Audio Input',
+    description:
+        'Activates the rear 12-pin Quadlock AUX1 input on the factory head unit so an aftermarket 3.5 mm cable or Bluetooth receiver appears when pressing SOURCE.',
     group: 'Infotainment',
     currentValue: 'Deactivated',
     allowedValues: ['Deactivated', 'Classic AUX', 'External Mute'],
@@ -2377,6 +2518,8 @@ const List<TelecodingParam> _initialTelecodingParams = [
   TelecodingParam(
     key: 'bsi_bsr_trailer',
     label: 'Trailer Fusebox (BSR) Present',
+    description:
+        'Tells the BSI a multiplexed towbar relay box is installed: enables trailer indicator bulb-out monitoring and automatically disables rear parking sensors when a trailer is plugged in.',
     group: 'Accessories',
     currentValue: 'Absent',
     allowedValues: ['Absent', 'Present'],

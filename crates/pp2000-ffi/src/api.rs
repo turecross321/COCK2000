@@ -117,6 +117,29 @@ pub fn run_global_test_with_mode_json(bus_mode: Option<String>) -> Result<String
     serde_json::to_string(&GlobalTestBundle { results, report }).map_err(|e| e.to_string())
 }
 
+/// Probe a single ECU from the built-in PSA K-Line or CAN catalog by its catalog ID
+/// (e.g. `"ECM_KLINE"`, `"BSI_KLINE"`, `"ABS_KLINE"`, `"BSI"`, `"ECM_UDS"`) and return its
+/// [`GlobalTestResult`] JSON so the UI can drive a live step-by-step Global Test.
+pub fn probe_single_ecu_json(ecu_id: String) -> Result<String, String> {
+    let target = pp2000_proto::psa_catalog::psa_kline_catalog()
+        .into_iter()
+        .chain(pp2000_proto::psa_catalog::psa_can_catalog())
+        .find(|t| t.id.eq_ignore_ascii_case(&ecu_id))
+        .ok_or_else(|| format!("unknown ECU catalog id '{ecu_id}'"))?;
+
+    let st = state();
+    let (results, _report) = st
+        .runtime
+        .block_on(st.coordinator.run_global_test(Some(vec![target])))
+        .map_err(|e| e.to_string())?;
+
+    let first = results
+        .into_iter()
+        .next()
+        .ok_or_else(|| "probe returned no result".to_string())?;
+    serde_json::to_string(&first).map_err(|e| e.to_string())
+}
+
 /// Read DTCs from a specific ECU (e.g. `"ECM_UDS"`, `"BSI"`) as a JSON array of `DtcRecord`.
 pub fn read_dtcs_json(ecu_id: String) -> Result<String, String> {
     let st = state();
