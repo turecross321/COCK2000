@@ -1,5 +1,9 @@
+import 'dart:async';
+import 'dart:io'
+    show HttpServer, InternetAddress, Platform, Process, ProcessStartMode;
 import 'dart:math' as math;
 
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -643,12 +647,21 @@ class _ProviderSignInDialog extends StatefulWidget {
 }
 
 class _ProviderSignInDialogState extends State<_ProviderSignInDialog> {
-  final TextEditingController _emailController = TextEditingController();
+  HttpServer? _callbackServer;
+  int? _callbackPort;
+  String? _statusNote;
+  bool _manualMode = false;
   final TextEditingController _tokenController = TextEditingController();
 
   @override
+  void initState() {
+    super.initState();
+    _startBrowserLogin();
+  }
+
+  @override
   void dispose() {
-    _emailController.dispose();
+    _callbackServer?.close(force: true);
     _tokenController.dispose();
     super.dispose();
   }
@@ -659,14 +672,101 @@ class _ProviderSignInDialogState extends State<_ProviderSignInDialog> {
         AiProviderKind.chatgpt => 'ChatGPT',
       };
 
-  void _submit({bool demo = false}) {
-    final email = _emailController.text.trim();
+  String _authUrl(int port) {
+    final redirect = Uri.encodeComponent('http://127.0.0.1:$port/auth/callback');
+    return switch (widget.provider) {
+      AiProviderKind.claude =>
+        'https://claude.ai/login?returnTo=$redirect',
+      AiProviderKind.google =>
+        'https://accounts.google.com/signin?continue=$redirect',
+      AiProviderKind.chatgpt =>
+        'https://chatgpt.com/auth/login?redirect_uri=$redirect',
+    };
+  }
+
+  Future<void> _openSystemBrowser(String url) async {
+    if (kIsWeb) return;
+    try {
+      if (Platform.isLinux) {
+        await Process.start('xdg-open', [url], mode: ProcessStartMode.detached);
+      } else if (Platform.isMacOS) {
+        await Process.start('open', [url], mode: ProcessStartMode.detached);
+      } else if (Platform.isWindows) {
+        await Process.start(
+          'cmd',
+          ['/c', 'start', '', url],
+          mode: ProcessStartMode.detached,
+        );
+      }
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _statusNote = 'Could not launch browser automatically. Open the link manually.';
+        });
+      }
+    }
+  }
+
+  Future<void> _startBrowserLogin() async {
+    if (kIsWeb) return;
+    try {
+      final server =
+          await HttpServer.bind(InternetAddress.loopbackIPv4, 0);
+      _callbackServer = server;
+      _callbackPort = server.port;
+
+      unawaited(() async {
+        await for (final req in server) {
+          final code = req.uri.queryParameters['code'] ??
+              req.uri.queryParameters['token'];
+          final email = req.uri.queryParameters['email'];
+          req.response
+            ..statusCode = 200
+            ..headers.set('content-type', 'text/html; charset=utf-8')
+            ..write(
+              '<!doctype html><html><body style="font-family:sans-serif;background:#0e1013;color:#f3f4f6;display:flex;align-items:center;justify-content:center;height:100vh;margin:0">'
+              '<div style="text-align:center"><h2>Signed in to COCK2000</h2><p>You can close this browser tab and return to the app.</p></div>'
+              '</body></html>',
+            );
+          await req.response.close();
+
+          if (mounted) {
+            Navigator.of(context).pop(
+              LinkedAiAccount(
+                provider: widget.provider,
+                displayName: _providerTitle,
+                emailOrLabel:
+                    (email != null && email.isNotEmpty) ? email : 'Browser login',
+                apiKeyOrToken: code,
+              ),
+            );
+          }
+          break;
+        }
+      }());
+
+      final url = _authUrl(server.port);
+      if (mounted) {
+        setState(() {
+          _statusNote = 'Browser opened. Finish signing in to $_providerTitle to return automatically.';
+        });
+      }
+      await _openSystemBrowser(url);
+    } catch (_) {
+      if (mounted) {
+        setState(() {
+          _statusNote = 'Local sign-in listener unavailable. You can use an API key instead.';
+        });
+      }
+    }
+  }
+
+  void _completeManual({bool demo = false}) {
     Navigator.of(context).pop(
       LinkedAiAccount(
         provider: widget.provider,
         displayName: _providerTitle,
-        emailOrLabel:
-            email.isNotEmpty ? email : (demo ? 'Demo account' : 'Linked'),
+        emailOrLabel: demo ? 'Demo account' : 'Linked',
         apiKeyOrToken: _tokenController.text.trim().isEmpty
             ? null
             : _tokenController.text.trim(),
@@ -680,32 +780,67 @@ class _ProviderSignInDialogState extends State<_ProviderSignInDialog> {
     return AlertDialog(
       title: Text('Sign in with $_providerTitle'),
       content: SizedBox(
-        width: 380,
+        width: 400,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text(
-              'Link your $_providerTitle account to let it read faults and live data from COCK2000.',
-              style: TextStyle(fontSize: 13, color: c.textSecondary),
-            ),
-            const SizedBox(height: 14),
-            TextField(
-              controller: _emailController,
-              decoration: const InputDecoration(
-                labelText: 'Account email (optional)',
-                hintText: 'you@example.com',
+            if (!_manualMode) ...[
+              Row(
+                children: [
+                  SizedBox(
+                    width: 18,
+                    height: 18,
+                    child: CircularProgressIndicator(
+                      strokeWidth: 2,
+                      color: c.accentCobalt,
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Text(
+                      _statusNote ?? 'Opening $_providerTitle in your browser...',
+                      style: TextStyle(fontSize: 13, color: c.textPrimary),
+                    ),
+                  ),
+                ],
               ),
-            ),
-            const SizedBox(height: 10),
-            TextField(
-              controller: _tokenController,
-              obscureText: true,
-              decoration: InputDecoration(
-                labelText: '$_providerTitle API key or session token',
-                hintText: 'Paste key...',
+              const SizedBox(height: 14),
+              Row(
+                children: [
+                  if (_callbackPort != null)
+                    TextButton.icon(
+                      onPressed: () =>
+                          _openSystemBrowser(_authUrl(_callbackPort!)),
+                      icon: const Icon(Icons.open_in_new_rounded, size: 15),
+                      label: const Text('Re-open browser'),
+                    ),
+                  const Spacer(),
+                  TextButton(
+                    onPressed: () => setState(() => _manualMode = true),
+                    child: Text(
+                      'Use API key instead',
+                      style: TextStyle(fontSize: 12, color: c.statusMuted),
+                    ),
+                  ),
+                ],
               ),
-            ),
+            ] else ...[
+              Text(
+                'Paste your $_providerTitle API key if you prefer manual authentication.',
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: _tokenController,
+                obscureText: true,
+                autofocus: true,
+                decoration: InputDecoration(
+                  labelText: '$_providerTitle API key',
+                  hintText: 'Paste key...',
+                ),
+              ),
+            ],
           ],
         ),
       ),
@@ -716,13 +851,14 @@ class _ProviderSignInDialogState extends State<_ProviderSignInDialog> {
         ),
         if (widget.allowDemoShortcut)
           OutlinedButton(
-            onPressed: () => _submit(demo: true),
-            child: const Text('Use Demo Account'),
+            onPressed: () => _completeManual(demo: true),
+            child: const Text('Complete Demo Sign-In'),
           ),
-        FilledButton(
-          onPressed: () => _submit(),
-          child: const Text('Link Account'),
-        ),
+        if (_manualMode)
+          FilledButton(
+            onPressed: () => _completeManual(),
+            child: const Text('Link Account'),
+          ),
       ],
     );
   }

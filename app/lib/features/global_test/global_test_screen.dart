@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../models/diagnostic_models.dart';
 import '../../state/diagnostic_state.dart';
 import '../../theme/workshop_theme.dart';
+import '../ecu_workspace/ecu_workspace_screen.dart';
 import 'bus_topology_painter.dart';
 
 final _isTopologyViewProvider = StateProvider<bool>((ref) => false);
@@ -123,6 +124,7 @@ class GlobalTestScreen extends ConsumerWidget {
 
   void _openEcuWorkspace(WidgetRef ref, EcuNode ecu) {
     ref.read(selectedEcuIdProvider.notifier).state = ecu.id;
+    ref.read(ecuMenuSectionProvider.notifier).state = null;
     ref.read(ecuNodesProvider.notifier).scanSingleEcu(ecu.id);
     ref.read(activeDestinationProvider.notifier).state =
         AppDestination.ecuWorkspace;
