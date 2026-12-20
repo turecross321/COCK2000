@@ -38,9 +38,13 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
-    /// Control a live COCK2000 GUI launched with `--cli-control` (default: 127.0.0.1:7338)
-    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "127.0.0.1:7338")]
-    ui: Option<String>,
+    /// Control a live COCK2000 GUI launched with `--cli-control`
+    #[arg(long, global = true)]
+    ui: bool,
+
+    /// Address of the live COCK2000 GUI control server (used with `--ui`)
+    #[arg(long, global = true, default_value = "127.0.0.1:7338")]
+    ui_addr: String,
 
     #[command(subcommand)]
     command: Commands,
@@ -150,8 +154,8 @@ async fn main() -> Result<()> {
 
     let cli = Cli::parse();
 
-    if let Some(ref ui_addr) = cli.ui {
-        return dispatch_to_ui(ui_addr, &cli.command, cli.json).await;
+    if cli.ui {
+        return dispatch_to_ui(&cli.ui_addr, &cli.command, cli.json).await;
     }
 
     match cli.command {
@@ -1102,7 +1106,7 @@ async fn ui_http_request(
 
     let payload = body.map(|b| b.to_string()).unwrap_or_default();
     let req = format!(
-        "{method} {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        "{method} {path} HTTP/1.0\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
         payload.len()
     );
     stream.write_all(req.as_bytes()).await?;
@@ -1115,7 +1119,13 @@ async fn ui_http_request(
         .map(|(_, b)| b)
         .unwrap_or(&text)
         .trim();
-    let parsed: serde_json::Value = serde_json::from_str(body_part)
+    // Handle chunked transfer encoding cleanly if server still chunks
+    let json_slice = if let (Some(start), Some(end)) = (body_part.find('{'), body_part.rfind('}')) {
+        &body_part[start..=end]
+    } else {
+        body_part
+    };
+    let parsed: serde_json::Value = serde_json::from_str(json_slice)
         .with_context(|| format!("invalid JSON from UI control server: {body_part}"))?;
     Ok(parsed)
 }
