@@ -497,6 +497,8 @@ const List<AdapterInfo> _defaultAdapters = [
   ),
 ];
 
+final adapterConnectionErrorProvider = StateProvider<String?>((ref) => null);
+
 class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
   final Ref _ref;
 
@@ -529,23 +531,27 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
     final found = <AdapterInfo>[];
     if (ffi != null) {
       final res = ffi.call('discover_adapters');
-      if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
-        final data = res['data'] as Map<String, dynamic>;
-        final actiaList = (data['actia_usb'] as List?) ?? const [];
-        for (final raw in actiaList) {
-          if (raw is Map<String, dynamic>) {
-            final vid = (raw['vid'] as num?)?.toInt() ?? 0x103A;
-            final pid = (raw['pid'] as num?)?.toInt() ?? 0xF008;
-            final bus = raw['bus']?.toString() ?? '?';
-            final addr = raw['address']?.toString() ?? '?';
-            final vidHex = vid.toRadixString(16).toUpperCase().padLeft(4, '0');
-            final pidHex = pid.toRadixString(16).toUpperCase().padLeft(4, '0');
+      if (res['ok'] == true && res['data'] is List) {
+        final list = res['data'] as List;
+        var idx = 0;
+        for (final raw in list) {
+          if (raw is! Map<String, dynamic>) continue;
+          final transportStr = (raw['transport'] as String? ?? '').toLowerCase();
+          final uri = raw['uri'] as String? ?? '';
+          final name = raw['name'] as String? ?? uri;
+          final desc = raw['description'] as String? ?? '';
+
+          // Skip built-in simulator in real hardware mode (available via "Use Demo").
+          if (transportStr == 'mock' || uri == 'mock') continue;
+
+          idx++;
+          if (transportStr == 'actia-usb' || uri.startsWith('actia-usb')) {
             found.add(
               AdapterInfo(
-                id: 'actia_usb_${bus}_$addr',
-                name: 'ACTIA Evolution XS / Lexia-3 USB ($vidHex:$pidHex)',
-                uri: 'actia-usb',
-                firmwareVersion: 'USB Bus $bus Dev $addr',
+                id: 'actia_usb_$idx',
+                name: name,
+                uri: uri.isNotEmpty ? uri : 'actia-usb',
+                firmwareVersion: desc.isNotEmpty ? desc : 'ACTIA USB VCI',
                 transport: AdapterTransport.actiaUsb,
                 capabilities: const AdapterCapabilities(
                   supportsHsCan: true,
@@ -559,54 +565,104 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
                 ),
               ),
             );
-          }
-        }
-        final canList = (data['socketcan'] as List?) ?? const [];
-        for (final iface in canList) {
-          final name = iface.toString();
-          found.add(
-            AdapterInfo(
-              id: 'socketcan_$name',
-              name: 'Linux SocketCAN ($name)',
-              uri: 'socketcan://$name',
-              firmwareVersion: 'Kernel AF_CAN',
-              transport: AdapterTransport.socketCan,
-              capabilities: const AdapterCapabilities(
-                supportsHsCan: true,
-                supportsLsCanPins3And8: false,
-                supportsKlinePin7: false,
-                supportsKlineMux: false,
-                supportsPsa2: false,
-                supportsDoip: false,
-                supportsStnExtensions: false,
-                maxIsotpPayload: 4095,
+          } else if (transportStr == 'socketcan' || uri.startsWith('socketcan://')) {
+            found.add(
+              AdapterInfo(
+                id: 'socketcan_$idx',
+                name: name,
+                uri: uri,
+                firmwareVersion: desc.isNotEmpty ? desc : 'Kernel AF_CAN',
+                transport: AdapterTransport.socketCan,
+                capabilities: const AdapterCapabilities(
+                  supportsHsCan: true,
+                  supportsLsCanPins3And8: false,
+                  supportsKlinePin7: false,
+                  supportsKlineMux: false,
+                  supportsPsa2: false,
+                  supportsDoip: false,
+                  supportsStnExtensions: false,
+                  maxIsotpPayload: 4095,
+                ),
               ),
-            ),
-          );
+            );
+          } else {
+            found.add(
+              AdapterInfo(
+                id: 'adapter_$idx',
+                name: name,
+                uri: uri,
+                firmwareVersion: desc,
+                transport: AdapterTransport.usbSerial,
+                capabilities: const AdapterCapabilities(
+                  supportsHsCan: true,
+                  supportsLsCanPins3And8: false,
+                  supportsKlinePin7: true,
+                  supportsKlineMux: false,
+                  supportsPsa2: false,
+                  supportsDoip: false,
+                  supportsStnExtensions: true,
+                  maxIsotpPayload: 4095,
+                ),
+              ),
+            );
+          }
         }
       }
     }
     return found;
   }
 
-  void connect(String adapterId) {
+  Future<void> connect(String adapterId) async {
     final target = state.cast<AdapterInfo?>().firstWhere(
           (a) => a?.id == adapterId,
           orElse: () => null,
         );
     if (target == null) return;
 
+    _ref.read(adapterConnectionErrorProvider.notifier).state = null;
+
+    String? liveName;
     String? liveFirmware;
+    AdapterCapabilities? liveCaps;
     String? errorMsg;
 
     if (target.transport != AdapterTransport.mock) {
       final ffi = RustFfiBridge.tryLoad();
-      if (ffi != null) {
-        final res = ffi.call('connect_adapter', {'spec': target.uri});
+      if (ffi == null) {
+        errorMsg = 'Native Rust VCI library (libpp2000_ffi) could not be loaded.';
+      } else {
+        var res = ffi.call('connect_adapter', {'uri': target.uri});
+        final initialErr = res['error']?.toString() ?? '';
+        final isPermDenied = res['ok'] != true &&
+            target.transport == AdapterTransport.actiaUsb &&
+            (initialErr.toLowerCase().contains('permission denied') ||
+                initialErr.contains('os error 13'));
+
+        // Zero-udev fallback on Linux: ask PolicyKit once for temporary device access.
+        if (isPermDenied) {
+          final granted = await RustFfiBridge.grantLinuxActiaUsbAccess();
+          if (granted) {
+            res = ffi.call('connect_adapter', {'uri': target.uri});
+          }
+        }
+
         if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
           final data = res['data'] as Map<String, dynamic>;
-          final caps = data['capabilities'] as Map<String, dynamic>?;
-          liveFirmware = caps?['firmware_version'] as String?;
+          final n = data['name'] as String?;
+          if (n != null && n.isNotEmpty) liveName = n;
+          final fw = data['firmware_version'] as String?;
+          if (fw != null && fw.isNotEmpty) liveFirmware = fw;
+          liveCaps = AdapterCapabilities(
+            supportsHsCan: data['supports_hs_can'] == true,
+            supportsLsCanPins3And8: data['supports_ls_can_pins_3_8'] == true,
+            supportsKlinePin7: data['supports_kline_pin7'] == true,
+            supportsKlineMux: data['supports_kline_mux'] == true,
+            supportsPsa2: data['supports_psa2'] == true,
+            supportsDoip: data['supports_doip'] == true,
+            supportsStnExtensions: data['supports_stn_extensions'] == true,
+            maxIsotpPayload: (data['max_isotp_payload'] as num?)?.toInt() ??
+                target.capabilities.maxIsotpPayload,
+          );
         } else {
           errorMsg = res['error']?.toString() ?? 'Failed to open adapter';
         }
@@ -614,6 +670,7 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
     }
 
     if (errorMsg != null) {
+      _ref.read(adapterConnectionErrorProvider.notifier).state = errorMsg;
       _ref.read(busLogsProvider.notifier).addFrame(
             BusLogFrame(
               timestamp: DateTime.now(),
@@ -633,12 +690,13 @@ class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
       for (final a in state)
         AdapterInfo(
           id: a.id,
-          name: a.name,
+          name: a.id == adapterId ? (liveName ?? a.name) : a.name,
           uri: a.uri,
-          firmwareVersion:
-              a.id == adapterId ? (liveFirmware ?? a.firmwareVersion) : a.firmwareVersion,
+          firmwareVersion: a.id == adapterId
+              ? (liveFirmware ?? a.firmwareVersion)
+              : a.firmwareVersion,
           transport: a.transport,
-          capabilities: a.capabilities,
+          capabilities: a.id == adapterId ? (liveCaps ?? a.capabilities) : a.capabilities,
           isConnected: a.id == adapterId,
           isCheapElmClone: a.isCheapElmClone,
           rssiDbm: a.rssiDbm,
@@ -1089,6 +1147,47 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       for (final e in state)
         if (e.id == ecuId) e.copyWith(status: EcuScanStatus.scanning) else e,
     ];
+
+    final adapter = _ref.read(activeAdapterProvider);
+    if (adapter != null && adapter.transport != AdapterTransport.mock) {
+      final ffi = RustFfiBridge.tryLoad();
+      if (ffi != null) {
+        final res = ffi.call('read_dtcs_json', {'ecu_id': ecuId});
+        if (!mounted) return;
+        _ref.read(busActivityProvider.notifier).pulseRx();
+        if (res['ok'] == true && res['data'] is List) {
+          final dtcs = _parseDtcList(res['data'] as List, ecuId);
+          state = [
+            for (final e in state)
+              if (e.id == ecuId)
+                e.copyWith(status: EcuScanStatus.present, dtcs: dtcs)
+              else
+                e,
+          ];
+        } else {
+          final err = res['error']?.toString() ?? 'No response';
+          _ref.read(busLogsProvider.notifier).addFrame(
+                BusLogFrame(
+                  timestamp: DateTime.now(),
+                  direction: 'RX',
+                  layer: 'ACTIA',
+                  channel: ecuId,
+                  payloadHex: 'ERR',
+                  decodedNote: err,
+                ),
+              );
+          state = [
+            for (final e in state)
+              if (e.id == ecuId)
+                e.copyWith(status: EcuScanStatus.absent, dtcs: const [])
+              else
+                e,
+          ];
+        }
+        return;
+      }
+    }
+
     await Future<void>.delayed(const Duration(milliseconds: 240));
     if (!mounted) return;
 
@@ -1104,12 +1203,101 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
     ];
   }
 
+  static List<DtcItem> _parseDtcList(List<dynamic> rawList, String ecuId) {
+    final items = <DtcItem>[];
+    for (final raw in rawList) {
+      if (raw is! Map<String, dynamic>) continue;
+      final code = raw['code']?.toString() ?? 'UNKNOWN';
+      final desc = raw['description']?.toString() ?? 'Fault $code';
+      final mask = (raw['status_mask'] as num?)?.toInt() ?? 0;
+      items.add(
+        DtcItem(
+          code: code,
+          description: desc,
+          ecuId: ecuId,
+          statusMask: mask,
+          confirmed: (mask & 0x08) != 0,
+          active: (mask & 0x01) != 0,
+          pending: (mask & 0x04) != 0,
+          milOn: (mask & 0x80) != 0,
+        ),
+      );
+    }
+    return items;
+  }
+
   Future<void> startGlobalTest() async {
     if (_ref.read(globalTestRunningProvider)) return;
     _cancelRequested = false;
     _ref.read(globalTestRunningProvider.notifier).state = true;
 
     final adapter = _ref.read(activeAdapterProvider);
+
+    // Real hardware path via Rust FFI
+    if (adapter != null && adapter.transport != AdapterTransport.mock) {
+      final ffi = RustFfiBridge.tryLoad();
+      if (ffi != null) {
+        state = [
+          for (final e in state) e.copyWith(status: EcuScanStatus.scanning),
+        ];
+        _ref.read(busActivityProvider.notifier).pulseTx();
+        final res = ffi.call('run_global_test_json');
+        if (!mounted) return;
+        _ref.read(busActivityProvider.notifier).pulseRx();
+
+        if (res['ok'] == true && res['data'] is Map<String, dynamic>) {
+          final data = res['data'] as Map<String, dynamic>;
+          final results = (data['results'] as List?) ?? const [];
+          final byId = <String, Map<String, dynamic>>{};
+          for (final item in results) {
+            if (item is Map<String, dynamic>) {
+              final id = item['ecu_id']?.toString();
+              if (id != null) byId[id] = item;
+            }
+          }
+          state = [
+            for (final ecu in state)
+              if (byId.containsKey(ecu.id))
+                ecu.copyWith(
+                  status: byId[ecu.id]!['present'] == true
+                      ? EcuScanStatus.present
+                      : EcuScanStatus.absent,
+                  identification: byId[ecu.id]!['identification']?.toString(),
+                  dtcs: _parseDtcList(
+                    (byId[ecu.id]!['dtcs'] as List?) ?? const [],
+                    ecu.id,
+                  ),
+                )
+              else
+                ecu.copyWith(status: EcuScanStatus.absent, dtcs: const []),
+          ];
+        } else {
+          final err = res['error']?.toString() ?? 'Global Test failed';
+          _ref.read(busLogsProvider.notifier).addFrame(
+                BusLogFrame(
+                  timestamp: DateTime.now(),
+                  direction: 'RX',
+                  layer: 'ACTIA',
+                  channel: 'GLOBAL',
+                  payloadHex: 'ERR',
+                  decodedNote: err,
+                ),
+              );
+          state = [
+            for (final e in state) e.copyWith(status: EcuScanStatus.absent),
+          ];
+        }
+
+        _ref.read(globalTestRunningProvider.notifier).state = false;
+        final totalDtcs = state.fold<int>(0, (sum, e) => sum + e.dtcCount);
+        final activeVehicle = _ref.read(activeGarageVehicleProvider);
+        _ref
+            .read(garageVehiclesProvider.notifier)
+            .updateDtcCount(activeVehicle.vin, totalDtcs);
+        return;
+      }
+    }
+
     final supportsLsCan = adapter?.capabilities.supportsLsCanPins3And8 ?? true;
     final template = _buildInitialEcus(scanned: true);
 

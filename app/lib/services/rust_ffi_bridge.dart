@@ -94,6 +94,54 @@ class RustFfiBridge {
     }
   }
 
+  /// Finds any plugged-in ACTIA PSA USB device (VID `103a`) on Linux via sysfs
+  /// and requests temporary read/write access via `pkexec chmod 0666` so the
+  /// user does not need a permanent `/etc/udev/rules.d/` rule.
+  static Future<bool> grantLinuxActiaUsbAccess() async {
+    if (kIsWeb || !Platform.isLinux) return false;
+    final devNodes = _findLinuxActiaUsbNodes();
+    if (devNodes.isEmpty) return false;
+    try {
+      final result = await Process.run(
+        'pkexec',
+        ['chmod', '0666', ...devNodes],
+      );
+      return result.exitCode == 0;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  static List<String> _findLinuxActiaUsbNodes() {
+    final nodes = <String>[];
+    final sysUsb = Directory('/sys/bus/usb/devices');
+    if (!sysUsb.existsSync()) return nodes;
+    for (final entry in sysUsb.listSync()) {
+      if (entry is! Directory) continue;
+      final vidFile = File('${entry.path}/idVendor');
+      if (!vidFile.existsSync()) continue;
+      try {
+        final vid = vidFile.readAsStringSync().trim().toLowerCase();
+        if (vid != '103a') continue;
+        final bus = int.tryParse(
+          File('${entry.path}/busnum').readAsStringSync().trim(),
+        );
+        final dev = int.tryParse(
+          File('${entry.path}/devnum').readAsStringSync().trim(),
+        );
+        if (bus != null && dev != null) {
+          final b = bus.toString().padLeft(3, '0');
+          final d = dev.toString().padLeft(3, '0');
+          final node = '/dev/bus/usb/$b/$d';
+          if (File(node).existsSync()) {
+            nodes.add(node);
+          }
+        }
+      } catch (_) {}
+    }
+    return nodes;
+  }
+
   // Lightweight libc malloc/free C-string helpers (no extra package:ffi needed!)
   static final DynamicLibrary _processLib = Platform.isWindows
       ? DynamicLibrary.open('msvcrt.dll')

@@ -221,6 +221,7 @@ class _AdapterHubScreenState extends ConsumerState<AdapterHubScreen> {
     final tab = ref.watch(_adapterTabProvider);
     final adapters = ref.watch(discoveredAdaptersProvider);
     final active = ref.watch(activeAdapterProvider);
+    final connError = ref.watch(adapterConnectionErrorProvider);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -296,6 +297,37 @@ class _AdapterHubScreenState extends ConsumerState<AdapterHubScreen> {
               ),
             ),
             Divider(height: 1, color: c.borderSubtle),
+
+            if (connError != null)
+              Container(
+                margin: EdgeInsets.fromLTRB(pad, 12, pad, 0),
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                decoration: BoxDecoration(
+                  color: c.statusFaultBg,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.statusFault.withValues(alpha: 0.35)),
+                ),
+                child: Row(
+                  children: [
+                    Icon(Icons.error_outline_rounded, size: 18, color: c.statusFault),
+                    const SizedBox(width: 10),
+                    Expanded(
+                      child: Text(
+                        connError,
+                        style: TextStyle(fontSize: 12.5, color: c.textPrimary),
+                      ),
+                    ),
+                    IconButton(
+                      onPressed: () => ref
+                          .read(adapterConnectionErrorProvider.notifier)
+                          .state = null,
+                      icon: Icon(Icons.close, size: 16, color: c.textSecondary),
+                      visualDensity: VisualDensity.compact,
+                      tooltip: 'Dismiss',
+                    ),
+                  ],
+                ),
+              ),
 
             // Body
             Expanded(
