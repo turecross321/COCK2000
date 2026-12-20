@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../features/bus_monitor/bus_monitor_drawer.dart';
@@ -7,6 +8,7 @@ import '../features/dpf_center/dpf_command_center.dart';
 import '../features/ecu_workspace/ecu_workspace_screen.dart';
 import '../features/garage/garage_screen.dart';
 import '../features/global_test/global_test_screen.dart';
+import '../services/session_recorder.dart';
 import '../state/diagnostic_state.dart';
 import '../theme/workshop_theme.dart';
 
@@ -167,6 +169,7 @@ class _TopDrilldownBar extends ConsumerWidget {
     final selectedEcu = ref.watch(selectedEcuProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
+    final rec = ref.watch(sessionRecorderProvider);
 
     final hasAdapter = adapter != null;
     final vColor = voltage == null
@@ -235,51 +238,160 @@ class _TopDrilldownBar extends ConsumerWidget {
             ),
           ),
 
-          // Linear DiagBox-style breadcrumb trail
-          if (!compact) ...[
-            if (destination == AppDestination.globalTest ||
-                destination == AppDestination.ecuWorkspace ||
-                destination == AppDestination.dpfCenter) ...[
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: 'Garage',
-                active: false,
-                onTap: () => go(AppDestination.garage),
-              ),
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: '${vehicle.make} ${vehicle.model}',
-                active: destination == AppDestination.globalTest,
-                onTap: () => go(AppDestination.globalTest),
-              ),
-            ],
-            if (destination == AppDestination.ecuWorkspace) ...[
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: selectedEcu?.name ?? 'Computer',
-                active: true,
-                onTap: () {},
-              ),
-            ],
-            if (destination == AppDestination.dpfCenter) ...[
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: 'DPF / FAP',
-                active: true,
-                onTap: () {},
-              ),
-            ],
-            if (destination == AppDestination.adapterHub) ...[
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: 'Adapters',
-                active: true,
-                onTap: () {},
-              ),
-            ],
-          ],
+          // Linear DiagBox-style breadcrumb trail (horizontally scrollable if narrow)
+          Expanded(
+            child: compact
+                ? const SizedBox.shrink()
+                : SingleChildScrollView(
+                    scrollDirection: Axis.horizontal,
+                    child: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        if (destination == AppDestination.globalTest ||
+                            destination == AppDestination.ecuWorkspace ||
+                            destination == AppDestination.dpfCenter) ...[
+                          _BreadcrumbSep(color: c.statusMuted),
+                          _BreadcrumbLink(
+                            label: 'Garage',
+                            active: false,
+                            onTap: () => go(AppDestination.garage),
+                          ),
+                          _BreadcrumbSep(color: c.statusMuted),
+                          _BreadcrumbLink(
+                            label: '${vehicle.make} ${vehicle.model}',
+                            active: destination == AppDestination.globalTest,
+                            onTap: () => go(AppDestination.globalTest),
+                          ),
+                        ],
+                        if (destination == AppDestination.ecuWorkspace) ...[
+                          _BreadcrumbSep(color: c.statusMuted),
+                          _BreadcrumbLink(
+                            label: selectedEcu?.name ?? 'Computer',
+                            active: true,
+                            onTap: () {},
+                          ),
+                        ],
+                        if (destination == AppDestination.dpfCenter) ...[
+                          _BreadcrumbSep(color: c.statusMuted),
+                          _BreadcrumbLink(
+                            label: 'DPF / FAP',
+                            active: true,
+                            onTap: () {},
+                          ),
+                        ],
+                        if (destination == AppDestination.adapterHub) ...[
+                          _BreadcrumbSep(color: c.statusMuted),
+                          _BreadcrumbLink(
+                            label: 'Adapters',
+                            active: true,
+                            onTap: () {},
+                          ),
+                        ],
+                      ],
+                    ),
+                  ),
+          ),
 
-          const Spacer(),
+          const SizedBox(width: 8),
+
+          // Session Recorder (Record -> Mark Symptom -> Stop & Export for AI)
+          if (rec.isRecording) ...[
+            Tooltip(
+              message: 'Mark the exact moment a symptom happened',
+              child: TextButton.icon(
+                onPressed: () {
+                  ref.read(sessionRecorderProvider.notifier).addMarker();
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                      duration: Duration(seconds: 1),
+                      content: Text('Marked symptom timestamp in recording'),
+                    ),
+                  );
+                },
+                icon: Icon(Icons.flag_outlined, size: 15, color: c.statusWarn),
+                label: Text(
+                  'Mark',
+                  style: TextStyle(fontSize: 12, color: c.textPrimary),
+                ),
+              ),
+            ),
+            const SizedBox(width: 4),
+            InkWell(
+              borderRadius: BorderRadius.circular(8),
+              onTap: () => _stopAndShowExportDialog(context, ref),
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                decoration: BoxDecoration(
+                  color: c.statusFault.withAlpha(28),
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.statusFault),
+                ),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
+                      width: 8,
+                      height: 8,
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: c.statusFault,
+                      ),
+                    ),
+                    const SizedBox(width: 6),
+                    Text(
+                      'Stop ${_formatElapsed(rec.elapsed)}',
+                      style: monoStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: c.statusFault,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ] else
+            Tooltip(
+              message:
+                  'Record live sensors, faults & bus traffic into an AI-ready file',
+              child: InkWell(
+                borderRadius: BorderRadius.circular(8),
+                onTap: () =>
+                    ref.read(sessionRecorderProvider.notifier).startRecording(),
+                child: Container(
+                  padding:
+                      const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+                  decoration: BoxDecoration(
+                    color: c.surfaceInset,
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: c.borderSubtle),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.fiber_manual_record_rounded,
+                        size: 13,
+                        color: c.statusFault,
+                      ),
+                      if (!compact) ...[
+                        const SizedBox(width: 6),
+                        Text(
+                          'Record',
+                          style: TextStyle(
+                            fontSize: 12.5,
+                            fontWeight: FontWeight.w500,
+                            color: c.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+          const SizedBox(width: 8),
 
           // Clear clickable OBD Adapters button in top bar
           InkWell(
@@ -374,6 +486,154 @@ class _TopDrilldownBar extends ConsumerWidget {
       ),
     );
   }
+}
+
+String _formatElapsed(Duration d) {
+  final mins = d.inMinutes.toString().padLeft(2, '0');
+  final secs = (d.inSeconds % 60).toString().padLeft(2, '0');
+  return '$mins:$secs';
+}
+
+Future<void> _stopAndShowExportDialog(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final noteController = TextEditingController();
+  final shouldExport = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      final c = ctx.workshopColors;
+      return AlertDialog(
+        title: const Text('Stop & Export Session for AI'),
+        content: SizedBox(
+          width: 420,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Describe the problem you noticed (optional) so an AI agent has full context alongside the sensors, faults, and bus log:',
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: noteController,
+                maxLines: 3,
+                autofocus: true,
+                decoration: const InputDecoration(
+                  hintText:
+                      'e.g. Hesitates under acceleration around 2500 rpm, ESP light flashed once',
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Keep Recording'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            child: const Text('Export Bundle'),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (shouldExport != true) return;
+  final bundle = await ref
+      .read(sessionRecorderProvider.notifier)
+      .stopAndExport(problemNote: noteController.text);
+
+  if (!context.mounted) return;
+  await showDialog<void>(
+    context: context,
+    builder: (ctx) {
+      final c = ctx.workshopColors;
+      return AlertDialog(
+        title: const Text('Diagnostic Bundle Saved'),
+        content: SizedBox(
+          width: 480,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Captured ${bundle.sampleCount} live sensor snapshots, ${bundle.frameCount} bus frames, and ${bundle.markerCount} symptom marker(s) over ${(bundle.duration.inMilliseconds / 1000.0).toStringAsFixed(1)}s.',
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(12),
+                decoration: BoxDecoration(
+                  color: c.surfaceInset,
+                  borderRadius: BorderRadius.circular(8),
+                  border: Border.all(color: c.borderSubtle),
+                ),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      'Full JSON (give to Claude Code / AI):',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    SelectableText(
+                      bundle.jsonPath,
+                      style: monoStyle(fontSize: 11.5, color: c.textPrimary),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      'Readable Markdown Summary:',
+                      style: TextStyle(
+                        fontSize: 11.5,
+                        color: c.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 2),
+                    SelectableText(
+                      bundle.markdownPath,
+                      style: monoStyle(fontSize: 11.5, color: c.textPrimary),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: bundle.jsonPath));
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(content: Text('Copied JSON file path')),
+              );
+            },
+            child: const Text('Copy JSON Path'),
+          ),
+          TextButton(
+            onPressed: () {
+              Clipboard.setData(ClipboardData(text: bundle.markdownContent));
+              ScaffoldMessenger.of(ctx).showSnackBar(
+                const SnackBar(content: Text('Copied Markdown summary')),
+              );
+            },
+            child: const Text('Copy AI Summary'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text('Done'),
+          ),
+        ],
+      );
+    },
+  );
 }
 
 class _BreadcrumbSep extends StatelessWidget {
