@@ -813,7 +813,35 @@ impl VciActor {
             }
         }
 
-        // 4. Fallback: K-Line Pin 7 Engine ECU (Peugeot 206 MUX / 307 VAN / 406 / Partner).
+        // 4. Fallback: K-Line Pin 11 BSI (Peugeot 206 MUX / 206+ / 307 VAN / Partner M59).
+        // Verified from PP2000 `DbgOut.txt` L2308: Fast Init 0xD0 on K16 (Pin 11), KWP2000 `21 B0`
+        // returns the real 17-character ASCII VIN (`61 B0 56 46 33 ...`).
+        if ch.capabilities().supports_kline_mux {
+            if let Some(bsi_kline) = psa_kline_catalog().into_iter().find(|t| t.id == "BSI_KLINE") {
+                if let Ok(mut session) = EcuSession::connect(ch, &bsi_kline).await {
+                    if let Ok(vin_bytes) = session.read_did_or_lid(0xB0).await {
+                        let _ = ch.close_bus().await;
+                        if vin_bytes.len() >= 17
+                            && vin_bytes[..17].iter().all(|b| b.is_ascii_alphanumeric())
+                        {
+                            let vin = String::from_utf8_lossy(&vin_bytes[..17]).to_string();
+                            self.push_log(
+                                BusDirection::Info,
+                                Some("BSI_KLINE".into()),
+                                Some(bsi_kline.rx_id),
+                                hex::encode_upper(vin.as_bytes()),
+                                Some(format!("VIN read (BSI K-Line 21 B0): {vin}")),
+                            );
+                            return Ok(vin);
+                        }
+                    } else {
+                        let _ = ch.close_bus().await;
+                    }
+                }
+            }
+        }
+
+        // 5. Fallback: K-Line Pin 7 Engine ECU (Peugeot 206 MUX / 307 VAN / 406 / Partner).
         // Tries KWP2000 21 81 (VIN) first; if unsupported, reads 21 80 PSA Hardware Ref
         // (e.g. 9644955480 -> "PSA_KLINE_HW:9644955480") so the UI can still auto-select the car.
         if ch.capabilities().supports_kline_pin7 {
@@ -938,7 +966,6 @@ impl VciActor {
                     return Ok(readings);
                 }
                 self.active_ecu_id = Some("LIVE_ECM".into());
-                bus_already_open = true;
             }
 
             let before_len = readings.len();

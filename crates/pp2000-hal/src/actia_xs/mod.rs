@@ -164,26 +164,51 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
             }
             BusConfig::KLineKwp {
                 pin,
+                l_pin,
                 init,
                 baud,
                 target_addr,
                 source_addr,
-                ..
             } => {
+                // BSI VAN-Gateway passthrough (`init: KLineInit::None` on Pin 11 / K16):
+                // Verified from PP2000 `DbgOut.txt` & `GPC.FDB`: wake BSI (`0xD0`) via Fast Init
+                // on Pin 11, then address any VAN ECU (`0xB3` Airbag, `0x5B` Cluster, `0xB5` Display,
+                // `0x34` COM2000, `0x31` Clim, `0x45` CPL, `0x54` Radio, `0x38` Alarm, `0xD9` CD)
+                // directly on the same K-Line without tearing down `0xD0`.
+                let already_on_pin = matches!(
+                    self.active_bus,
+                    Some(BusConfig::KLineKwp { pin: active_pin, .. })
+                        if active_pin == *pin && self.active_channel == Some(super_pc::CHANNEL_KLINE)
+                );
+                if matches!(init, KLineInit::None) && already_on_pin {
+                    self.kline_addrs = Some((*target_addr, *source_addr));
+                    self.active_bus = Some(cfg);
+                    return Ok(());
+                }
+
                 // 1. Load 28-byte K-Line config descriptor (`SUPER.PC` 0x05 — automatically routes K/L relays).
-                let cfg_68k =
-                    super_pc::build_68k_config_kline_with_pin(super_pc::CHANNEL_KLINE, *pin, "K1");
+                let cfg_68k = super_pc::build_68k_config_kline_full(
+                    super_pc::CHANNEL_KLINE,
+                    *pin,
+                    l_pin.is_some(),
+                    "K1",
+                );
                 self.send_super_pc(&super_pc::cmd_load_68k_config(&cfg_68k))
                     .await?;
 
                 // 2. Load `.68K` timing/init protocol table (`SUPER.PC` 0x04).
-                let table = super_pc::build_68k_kline_table(*baud, *init);
+                // For `KLineInit::None` (VAN gateway target), initialize the BSI (`0xD0`) via Fast Init first.
+                let effective_init = match *init {
+                    KLineInit::None => KLineInit::FastInit,
+                    other => other,
+                };
+                let table = super_pc::build_68k_kline_table(*baud, effective_init);
                 self.send_super_pc(&super_pc::cmd_load_68k_protocol(&table))
                     .await?;
 
-                // 3. Perform K-Line wakeup/init (`0xDD 0x01`) for Slow5Baud or FastInit.
+                // 3. Perform K-Line wakeup/init (`0xDD 0x01`) for Slow5Baud, FastInit, or BSI Gateway (`0xD0`).
                 // Real K-Line ECUs require W5 >= 300ms bus idle after relay switching before
-                // accepting a 5-baud start bit; retry once on 0x81 if just switched from CAN.
+                // accepting a 5-baud start bit; retry once on 0x81/0xCF if just switched pins.
                 let is_real_hw = !self.transport.poll_interval().is_zero();
                 match *init {
                     KLineInit::Slow5Baud { address } => {
@@ -224,7 +249,12 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                             )));
                         }
                     }
-                    KLineInit::FastInit => {
+                    KLineInit::FastInit | KLineInit::None => {
+                        let wakeup_target = if matches!(init, KLineInit::None) {
+                            0xD0u8 // BSI VAN gateway root
+                        } else {
+                            *target_addr
+                        };
                         let is_real_hw = !self.transport.poll_interval().is_zero();
                         if is_real_hw {
                             tokio::time::sleep(Duration::from_millis(350)).await;
@@ -236,7 +266,7 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                             let (resp_hdr, _resp) = framing::transceive_frame(
                                 &mut self.transport,
                                 &init_hdr,
-                                &[*target_addr, *source_addr],
+                                &[wakeup_target, *source_addr],
                                 Duration::from_millis(2000),
                             )
                             .await?;
@@ -263,7 +293,6 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                             )));
                         }
                     }
-                    KLineInit::None => {}
                 }
 
                 self.kline_addrs = Some((*target_addr, *source_addr));
@@ -378,6 +407,25 @@ impl<T: ActiaBulkTransport> DiagnosticChannel for ActiaXsChannel<T> {
                     Duration::from_millis(400),
                 )
                 .await;
+                // For BSI VAN-gatewayed ECUs (`init: KLineInit::None`), also close the BSI (`0xD0`)
+                // gateway session cleanly (`FIN_DIAG_PAS`), matching PP2000 `DbgOut.txt`.
+                if target != 0xD0
+                    && matches!(
+                        self.active_bus,
+                        Some(BusConfig::KLineKwp {
+                            init: KLineInit::None,
+                            ..
+                        })
+                    )
+                {
+                    let _ = framing::transceive_frame(
+                        &mut self.transport,
+                        &stop_hdr,
+                        &[0xD0, source, 0x82],
+                        Duration::from_millis(400),
+                    )
+                    .await;
+                }
             }
         }
         self.active_channel = None;

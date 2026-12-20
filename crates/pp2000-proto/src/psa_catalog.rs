@@ -35,13 +35,18 @@ impl PsaEcuTarget {
     pub fn bus_config(&self) -> BusConfig {
         match self.protocol {
             EcuProtocol::Kwp2000KLine => {
-                let (pin, l_pin) = match self.pins {
-                    CanPinPair::Custom(k, 0) => (k, None),
-                    CanPinPair::Custom(k, l) => (k, Some(l)),
-                    _ => (7, Some(15)),
+                // `Custom(k, 0xD0)` marks a BSI VAN-gatewayed ECU on K-Line pin `k` (Pin 11 / K16):
+                // wake BSI (`0xD0`) via Fast Init, then address `target_addr` directly (`KLineInit::None`).
+                let (pin, l_pin, via_bsi_gateway) = match self.pins {
+                    CanPinPair::Custom(k, 0xD0) => (k, None, true),
+                    CanPinPair::Custom(k, 0) => (k, None, false),
+                    CanPinPair::Custom(k, l) => (k, Some(l), false),
+                    _ => (7, Some(15), false),
                 };
                 let target_addr = (self.tx_id & 0xFF) as u8;
-                let init = if self.pad_frames {
+                let init = if via_bsi_gateway {
+                    KLineInit::None
+                } else if self.pad_frames {
                     KLineInit::FastInit
                 } else {
                     KLineInit::Slow5Baud {
@@ -69,23 +74,14 @@ impl PsaEcuTarget {
     }
 }
 
-/// Built-in catalog of multiplexed K-Line PSA ECUs (Peugeot 206 MUX, 307 VAN, 406, Partner, etc.).
+/// Built-in catalog of multiplexed K-Line & VAN-gatewayed PSA ECUs
+/// (Peugeot 206 MUX `T12001`, 206+ `T3`, 307 VAN, Partner/Berlingo `M59`),
+/// verified directly against `GPC.FDB`, `DSD.FDB`, and PP2000 `DbgOut.txt`.
 pub fn psa_kline_catalog() -> Vec<PsaEcuTarget> {
     vec![
         PsaEcuTarget {
-            id: "ECM_KLINE".into(),
-            name: "Engine ECU (K-Line Pin 7 · 5-Baud KWP2000)".into(),
-            family: "Powertrain".into(),
-            protocol: EcuProtocol::Kwp2000KLine,
-            tx_id: 0x10,
-            rx_id: 0xF1,
-            pins: CanPinPair::Custom(7, 15),
-            baud: 10_400,
-            pad_frames: false, // Slow5Baud
-        },
-        PsaEcuTarget {
             id: "BSI_KLINE".into(),
-            name: "BSI Multiplexed (K-Line Pin 11 · Fast Init)".into(),
+            name: "BSI Multiplexed (Pin 11 · K16 Fast Init)".into(),
             family: "Body / Gateway".into(),
             protocol: EcuProtocol::Kwp2000KLine,
             tx_id: 0xD0,
@@ -95,8 +91,19 @@ pub fn psa_kline_catalog() -> Vec<PsaEcuTarget> {
             pad_frames: true, // FastInit (25ms/25ms)
         },
         PsaEcuTarget {
+            id: "ECM_KLINE".into(),
+            name: "Engine ECU (Pin 7 · K10 5-Baud KWP2000)".into(),
+            family: "Powertrain".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x10,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(7, 15),
+            baud: 10_400,
+            pad_frames: false, // Slow5Baud
+        },
+        PsaEcuTarget {
             id: "ABS_KLINE".into(),
-            name: "ABS / ESP (K-Line Pin 12 · Fast Init)".into(),
+            name: "ABS / ESP (Pin 12 · K11 Fast Init)".into(),
             family: "Chassis".into(),
             protocol: EcuProtocol::Kwp2000KLine,
             tx_id: 0x20,
@@ -106,26 +113,136 @@ pub fn psa_kline_catalog() -> Vec<PsaEcuTarget> {
             pad_frames: true, // FastInit (25ms/25ms)
         },
         PsaEcuTarget {
-            id: "AIRBAG_KLINE".into(),
-            name: "Airbag / Pretensioners (K-Line Pin 13)".into(),
+            id: "AIRBAG_VAN".into(),
+            name: "Airbag & Pretensioners (BSI VAN Gateway 0xB3)".into(),
             family: "Safety".into(),
             protocol: EcuProtocol::Kwp2000KLine,
-            tx_id: 0x58,
+            tx_id: 0xB3,
             rx_id: 0xF1,
-            pins: CanPinPair::Custom(13, 0),
+            pins: CanPinPair::Custom(11, 0xD0),
             baud: 10_400,
-            pad_frames: false,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "COM2000_VAN".into(),
+            name: "Steering Column Switch COM2000 (BSI VAN Gateway 0x34)".into(),
+            family: "Cockpit".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x34,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "COMBINE_VAN".into(),
+            name: "Instrument Cluster (BSI VAN Gateway 0x5B)".into(),
+            family: "Cockpit".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x5B,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "EMF_VAN".into(),
+            name: "Multifunction Display (BSI VAN Gateway 0xB5)".into(),
+            family: "Infotainment".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0xB5,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "RADIO_VAN".into(),
+            name: "Audio / Radio RD3 (BSI VAN Gateway 0x54)".into(),
+            family: "Infotainment".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x54,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "CLIM_VAN".into(),
+            name: "Climate Control (BSI VAN Gateway 0x31)".into(),
+            family: "Comfort / HVAC".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x31,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "CPL_VAN".into(),
+            name: "Rain & Light Sensor (BSI VAN Gateway 0x45)".into(),
+            family: "Body / Comfort".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x45,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "ALARM_VAN".into(),
+            name: "Alarm (BSI VAN Gateway 0x38)".into(),
+            family: "Body / Security".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x38,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "CD_VAN".into(),
+            name: "CD Changer (BSI VAN Gateway 0xD9)".into(),
+            family: "Infotainment".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0xD9,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0xD0),
+            baud: 10_400,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "DAE_KLINE".into(),
+            name: "Power Steering GEP (Pin 12 · K11 Fast Init)".into(),
+            family: "Chassis".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0xE9,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(12, 0),
+            baud: 10_400,
+            pad_frames: true,
         },
         PsaEcuTarget {
             id: "BVA_KLINE".into(),
-            name: "Automatic Gearbox AL4 (K-Line Pin 3)".into(),
+            name: "Automatic Gearbox AL4 (Pin 7 · K10 Fast Init)".into(),
             family: "Powertrain".into(),
             protocol: EcuProtocol::Kwp2000KLine,
-            tx_id: 0x18,
+            tx_id: 0x24,
             rx_id: 0xF1,
-            pins: CanPinPair::Custom(3, 0),
+            pins: CanPinPair::Custom(7, 0),
             baud: 10_400,
-            pad_frames: false,
+            pad_frames: true,
+        },
+        PsaEcuTarget {
+            id: "TOUV_KLINE".into(),
+            name: "Folding Roof 206 CC (Pin 11 · K16 Fast Init)".into(),
+            family: "Body / Comfort".into(),
+            protocol: EcuProtocol::Kwp2000KLine,
+            tx_id: 0x5E,
+            rx_id: 0xF1,
+            pins: CanPinPair::Custom(11, 0),
+            baud: 10_400,
+            pad_frames: true,
         },
     ]
 }

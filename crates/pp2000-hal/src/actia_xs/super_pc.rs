@@ -265,8 +265,17 @@ pub fn build_68k_config_can(channel: u8, baud: u32) -> Vec<u8> {
     build_68k_config_can_with_pins(channel, baud, pins)
 }
 
-/// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2 with exact OBD pin routing.
-pub fn build_68k_config_kline_with_pin(channel: u8, k_pin: u8, proto_code: &str) -> Vec<u8> {
+/// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2 with exact OBD pin routing,
+/// K/L drive mode (`KL` = K+L Pin 15, `K-` = K-Line only), and 3× firmware retries (`+3`).
+///
+/// Pin codes verified directly against `appli.com` (`0xFEB8B4`) and `GPC.FDB`:
+/// `K10` = Pin 7, `K16` = Pin 11, `K11` = Pin 12, `K07` = Pin 13, `K41` = Pin 3.
+pub fn build_68k_config_kline_full(
+    channel: u8,
+    k_pin: u8,
+    drive_l_line: bool,
+    proto_code: &str,
+) -> Vec<u8> {
     let pin_code = match k_pin {
         7 => "K10",
         1 => "K40",
@@ -276,18 +285,24 @@ pub fn build_68k_config_kline_with_pin(channel: u8, k_pin: u8, proto_code: &str)
         8 => "K42",
         9 => "K43",
         10 => "K14",
-        11 => "K44",
-        12 => "K45",
-        13 => "K46",
+        11 => "K16",
+        12 => "K11",
+        13 => "K07",
         14 => "K19",
         _ => "K10",
     };
+    let kl_mode = if drive_l_line { "KL" } else { "K-" };
     let proto = if proto_code.len() == 2 {
         proto_code
     } else {
         "K1"
     };
-    format!("{:02X}0104{}+1KL{}NXX0000000000", channel, pin_code, proto).into_bytes()
+    format!("{:02X}0104{}+3{}{}NXX0000000000", channel, pin_code, kl_mode, proto).into_bytes()
+}
+
+/// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2 with exact OBD pin routing.
+pub fn build_68k_config_kline_with_pin(channel: u8, k_pin: u8, proto_code: &str) -> Vec<u8> {
+    build_68k_config_kline_full(channel, k_pin, k_pin == 7, proto_code)
 }
 
 /// Build a 28-byte ASCII `C_*.68K` config descriptor for K-Line / PSA2.

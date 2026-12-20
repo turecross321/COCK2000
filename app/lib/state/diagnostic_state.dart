@@ -1558,16 +1558,29 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
             ? const ['ABS_KLINE']
             : const ['ABS_CAN2004', 'ABS_CAN2010', 'ABS_KLINE'],
         'AIRBAG_RBG' || 'RBG_AUTOLIV' => preferKline
-            ? const ['AIRBAG_KLINE']
-            : const ['AIRBAG', 'AIRBAG_KLINE'],
+            ? const ['AIRBAG_VAN']
+            : const ['AIRBAG', 'AIRBAG_VAN'],
         'BVA_AM6' => preferKline
             ? const ['BVA_KLINE']
             : const ['TCM', 'BVA_KLINE'],
-        'DAE_STEER' || 'DAE_GEP' => const ['DAE'],
-        'CLIM_AUTO' || 'CLIM_REG' => const ['CLIM'],
-        'COMBINE' => const ['COMBINE'],
-        'RD4_AUDIO' || 'RD4_RADIO' => const ['RADIO'],
-        'EMF_DISP' || 'EMF_C' => const ['EMF'],
+        'DAE_STEER' || 'DAE_GEP' => preferKline
+            ? const ['DAE_KLINE']
+            : const ['DAE', 'DAE_KLINE'],
+        'CLIM_AUTO' || 'CLIM_REG' => preferKline
+            ? const ['CLIM_VAN']
+            : const ['CLIM', 'CLIM_VAN'],
+        'COMBINE' => preferKline
+            ? const ['COMBINE_VAN']
+            : const ['COMBINE', 'COMBINE_VAN'],
+        'COM2000' => preferKline
+            ? const ['COM2000_VAN']
+            : const ['COM2000_VAN'],
+        'RD4_AUDIO' || 'RD4_RADIO' => preferKline
+            ? const ['RADIO_VAN']
+            : const ['RADIO', 'RADIO_VAN'],
+        'EMF_DISP' || 'EMF_C' => preferKline
+            ? const ['EMF_VAN']
+            : const ['EMF', 'EMF_VAN'],
         'AAS_PARK' => const ['AAS'],
         'BSR_TRAILER' => const ['BSR'],
         _ => [uiId],
@@ -1637,11 +1650,21 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
   }
 
   static String _busHintForRustId(String rustId) => switch (rustId) {
-        'ECM_KLINE' => 'K-Line Pin 7 · 5-Baud KWP2000',
-        'BSI_KLINE' => 'K-Line Pin 11 · Fast Init 25ms',
-        'ABS_KLINE' => 'K-Line Pin 12 · Fast Init 25ms',
-        'AIRBAG_KLINE' => 'K-Line Pin 13 · KWP2000',
-        'BVA_KLINE' => 'K-Line Pin 3 · KWP2000',
+        'ECM_KLINE' => 'K-Line Pin 7 (K10) · 5-Baud KWP2000 (0x10)',
+        'BSI_KLINE' => 'K-Line Pin 11 (K16) · Fast Init 25ms (0xD0)',
+        'ABS_KLINE' => 'K-Line Pin 12 (K11) · Fast Init 25ms (0x20)',
+        'DAE_KLINE' => 'K-Line Pin 12 (K11) · Fast Init 25ms (0xE9)',
+        'BVA_KLINE' => 'K-Line Pin 7 (K10) · Fast Init 25ms (0x24)',
+        'AIRBAG_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0xB3)',
+        'COM2000_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x34)',
+        'COMBINE_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x5B)',
+        'EMF_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0xB5)',
+        'RADIO_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x54)',
+        'CLIM_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x31)',
+        'CPL_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x45)',
+        'ALARM_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0x38)',
+        'CD_VAN' => 'Pin 11 (K16) · BSI VAN Gateway (0xD9)',
+        'TOUV_KLINE' => 'K-Line Pin 11 (K16) · Fast Init 25ms (0x5E)',
         'BSI' => 'HS-CAN 500k · Pins 6/14',
         'ECM_UDS' => 'HS-CAN 500k · UDS',
         'ECM_KWP' => 'HS-CAN 500k · KWP2000',
@@ -1667,13 +1690,27 @@ class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
       ];
 
       // Determine the ordered scan queue relevant to this vehicle's bus.
-      final queue = <EcuNode>[
-        for (final ecu in state)
-          if (!isKlineCar ||
-              const {'EDC16C34', 'BSI2004', 'ESP_MK60', 'AIRBAG_RBG'}
-                  .contains(ecu.id))
-            ecu,
+      // For K-Line / VAN (e.g. Peugeot 206 MUX), follow official PP2000 order:
+      // BSI first, then all VAN-gatewayed ECUs on Pin 11 (K16), then direct K-Line ECUs.
+      const klineOrder = <String>[
+        'BSI2004',
+        'EMF_DISP',
+        'COMBINE',
+        'AIRBAG_RBG',
+        'CLIM_AUTO',
+        'COM2000',
+        'RD4_AUDIO',
+        'EDC16C34',
+        'ESP_MK60',
+        'DAE_STEER',
       ];
+      final byId = <String, EcuNode>{for (final e in state) e.id: e};
+      final queue = isKlineCar
+          ? <EcuNode>[
+              for (final id in klineOrder)
+                if (byId.containsKey(id)) byId[id]!,
+            ]
+          : List<EcuNode>.from(state);
 
       int foundCount = 0;
       int faultCount = 0;
