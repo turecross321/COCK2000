@@ -356,8 +356,7 @@ class _TopDrilldownBar extends ConsumerWidget {
                   'Record live sensors, faults & bus traffic into an AI-ready file',
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
-                onTap: () =>
-                    ref.read(sessionRecorderProvider.notifier).startRecording(),
+                onTap: () => _confirmAndStartRecording(context, ref),
                 child: Container(
                   padding:
                       const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -494,17 +493,125 @@ String _formatElapsed(Duration d) {
   return '$mins:$secs';
 }
 
+Future<void> _confirmAndStartRecording(
+  BuildContext context,
+  WidgetRef ref,
+) async {
+  final start = await showDialog<bool>(
+    context: context,
+    builder: (ctx) {
+      final c = ctx.workshopColors;
+      const items = <(IconData, String, String)>[
+        (
+          Icons.directions_car_outlined,
+          'Vehicle & Battery',
+          'Model, VIN, adapter info, and battery voltage throughout the session.',
+        ),
+        (
+          Icons.show_chart_rounded,
+          'Live Sensor Data',
+          'Continuous stream of RPM, temperatures, boost, injector trims, and DPF pressure.',
+        ),
+        (
+          Icons.warning_amber_rounded,
+          'Fault Codes & Freeze-Frames',
+          'Any fault codes and freeze-frame snapshots read from your car’s computers.',
+        ),
+        (
+          Icons.terminal_rounded,
+          'Raw Bus Traffic',
+          'CAN / K-Line diagnostic requests and responses for deep troubleshooting.',
+        ),
+        (
+          Icons.flag_outlined,
+          'Symptom Markers',
+          'Press "Mark" anytime while recording to flag the exact second a problem happens.',
+        ),
+      ];
+
+      return AlertDialog(
+        title: const Text('Start Diagnostic Recording?'),
+        content: SizedBox(
+          width: 440,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'Everything below will be captured locally so you can export a bundle for an AI assistant (or discard it later):',
+                style: TextStyle(fontSize: 13, color: c.textSecondary),
+              ),
+              const SizedBox(height: 14),
+              for (final (icon, title, desc) in items) ...[
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 5),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Icon(icon, size: 17, color: c.accentCobalt),
+                      const SizedBox(width: 10),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              title,
+                              style: TextStyle(
+                                fontSize: 13,
+                                fontWeight: FontWeight.w600,
+                                color: c.textPrimary,
+                              ),
+                            ),
+                            Text(
+                              desc,
+                              style: TextStyle(
+                                fontSize: 12,
+                                color: c.textSecondary,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(false),
+            child: const Text('Cancel'),
+          ),
+          FilledButton.icon(
+            onPressed: () => Navigator.of(ctx).pop(true),
+            icon: const Icon(Icons.fiber_manual_record_rounded, size: 14),
+            label: const Text('Start Recording'),
+          ),
+        ],
+      );
+    },
+  );
+
+  if (start == true) {
+    ref.read(sessionRecorderProvider.notifier).startRecording();
+  }
+}
+
+enum _StopChoice { keepRecording, discard, export }
+
 Future<void> _stopAndShowExportDialog(
   BuildContext context,
   WidgetRef ref,
 ) async {
   final noteController = TextEditingController();
-  final shouldExport = await showDialog<bool>(
+  final choice = await showDialog<_StopChoice>(
     context: context,
     builder: (ctx) {
       final c = ctx.workshopColors;
       return AlertDialog(
-        title: const Text('Stop & Export Session for AI'),
+        title: const Text('Stop Diagnostic Recording'),
         content: SizedBox(
           width: 420,
           child: Column(
@@ -512,7 +619,7 @@ Future<void> _stopAndShowExportDialog(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                'Describe the problem you noticed (optional) so an AI agent has full context alongside the sensors, faults, and bus log:',
+                'Describe the problem you noticed (optional) before exporting, or discard the recording without saving:',
                 style: TextStyle(fontSize: 13, color: c.textSecondary),
               ),
               const SizedBox(height: 12),
@@ -530,11 +637,16 @@ Future<void> _stopAndShowExportDialog(
         ),
         actions: [
           TextButton(
-            onPressed: () => Navigator.of(ctx).pop(false),
+            style: TextButton.styleFrom(foregroundColor: c.statusFault),
+            onPressed: () => Navigator.of(ctx).pop(_StopChoice.discard),
+            child: const Text('Discard'),
+          ),
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(_StopChoice.keepRecording),
             child: const Text('Keep Recording'),
           ),
           FilledButton(
-            onPressed: () => Navigator.of(ctx).pop(true),
+            onPressed: () => Navigator.of(ctx).pop(_StopChoice.export),
             child: const Text('Export Bundle'),
           ),
         ],
@@ -542,7 +654,11 @@ Future<void> _stopAndShowExportDialog(
     },
   );
 
-  if (shouldExport != true) return;
+  if (choice == _StopChoice.discard) {
+    ref.read(sessionRecorderProvider.notifier).discardRecording();
+    return;
+  }
+  if (choice != _StopChoice.export) return;
   final bundle = await ref
       .read(sessionRecorderProvider.notifier)
       .stopAndExport(problemNote: noteController.text);

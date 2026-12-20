@@ -146,6 +146,12 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
     state = state.copyWith(markers: [...state.markers, marker]);
   }
 
+  void discardRecording() {
+    _tickTimer?.cancel();
+    _tickTimer = null;
+    state = const SessionRecordingState();
+  }
+
   Future<ExportedSessionBundle> stopAndExport({String problemNote = ''}) async {
     _tickTimer?.cancel();
     _tickTimer = null;
