@@ -155,7 +155,43 @@ jobs:
           channel: ${{ env.FLUTTER_CHANNEL }}
           cache: true
 
-      - name: Build Android release APK, FakeData APK, and AAB
+      - name: Configure Android release signing keystore
+        working-directory: app/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
+            echo "Using repository release signing keystore from GitHub Secrets..."
+            echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > app/release.jks
+            cat > key.properties <<EOF
+          storePassword=$ANDROID_KEYSTORE_PASSWORD
+          keyPassword=$ANDROID_KEY_PASSWORD
+          keyAlias=$ANDROID_KEY_ALIAS
+          storeFile=release.jks
+          EOF
+          else
+            echo "No ANDROID_KEYSTORE_BASE64 secret set; generating signed CI release keystore..."
+            keytool -genkeypair -v \
+              -keystore app/release.jks \
+              -storepass cock2000ci \
+              -keypass cock2000ci \
+              -alias cock2000 \
+              -keyalg RSA \
+              -keysize 2048 \
+              -validity 10000 \
+              -dname "CN=COCK2000 CI, OU=Diagnostics, O=COCK2000, L=Sochaux, S=FC, C=FR"
+            cat > key.properties <<EOF
+          storePassword=cock2000ci
+          keyPassword=cock2000ci
+          keyAlias=cock2000
+          storeFile=release.jks
+          EOF
+          fi
+
+      - name: Build signed Android release APK, FakeData APK, and AAB
         working-directory: app
         run: |
           flutter pub get
@@ -166,6 +202,12 @@ jobs:
           cp build/app/outputs/flutter-apk/app-release.apk ../dist/cock2000-android-fakedata.apk
           flutter build appbundle --release
           cp build/app/outputs/bundle/release/app-release.aab ../dist/cock2000-android.aab
+
+      - name: Verify APK signatures
+        run: |
+          APKSIGNER=$(find "$ANDROID_SDK_ROOT/build-tools" -name apksigner | sort -V | tail -n 1)
+          "$APKSIGNER" verify --print-certs dist/cock2000-android.apk
+          "$APKSIGNER" verify --print-certs dist/cock2000-android-fakedata.apk
 
       - uses: actions/upload-artifact@v4
         with:

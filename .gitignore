@@ -5,4 +5,7 @@ app/build/
 *.pack
 *.sqlite
 *.db
+*.jks
+*.keystore
+app/android/key.properties
 .DS_Store
