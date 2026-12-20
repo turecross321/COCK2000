@@ -1,0 +1,15 @@
+[package]
+name = "pp2000-ffi"
+version.workspace = true
+edition.workspace = true
+
+[lib]
+crate-type = ["rlib", "cdylib", "staticlib"]
+
+[dependencies]
+pp2000-core = { path = "../pp2000-core" }
+pp2000-hal = { path = "../pp2000-hal" }
+pp2000-proto = { path = "../pp2000-proto" }
+serde.workspace = true
+serde_json.workspace = true
+tokio.workspace = true

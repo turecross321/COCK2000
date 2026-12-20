@@ -1,0 +1,8 @@
+/target
+app/.dart_tool/
+app/build/
+**/*.rs.bk
+*.pack
+*.sqlite
+*.db
+.DS_Store

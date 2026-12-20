@@ -1,0 +1,16 @@
+[package]
+name = "pp2000-core"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+async-trait.workspace = true
+hex.workspace = true
+pp2000-hal = { path = "../pp2000-hal" }
+pp2000-proto = { path = "../pp2000-proto" }
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tokio.workspace = true
+tracing.workspace = true

@@ -1,0 +1,32 @@
+[workspace]
+resolver = "2"
+members = [
+    "crates/pp2000-hal",
+    "crates/pp2000-proto",
+    "crates/pp2000-data",
+    "crates/pp2000-core",
+    "crates/pp2000-ffi",
+    "crates/pp2000-mcp",
+    "crates/pp2000-importer",
+    "crates/pp2000-cli",
+]
+
+[workspace.package]
+version = "0.1.0"
+edition = "2021"
+
+[workspace.dependencies]
+anyhow = "1"
+async-trait = "0.1"
+bytes = "1"
+clap = { version = "4", features = ["derive"] }
+encoding_rs = "0.8"
+hex = "0.4"
+quick-xml = "0.37"
+rusqlite = { version = "0.32", features = ["bundled"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+thiserror = "2"
+tokio = { version = "1", features = ["full"] }
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", features = ["env-filter"] }

@@ -1,0 +1,1826 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math' as math;
+
+import 'package:flutter/material.dart';
+import 'package:flutter/services.dart' show rootBundle;
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../models/diagnostic_models.dart';
+
+// ---------------------------------------------------------------------------
+// Navigation & UI Shell State
+// ---------------------------------------------------------------------------
+
+enum AppDestination {
+  adapterHub,
+  garage,
+  globalTest,
+  ecuWorkspace,
+  dpfCenter,
+  aiCopilot,
+}
+
+final activeDestinationProvider =
+    StateProvider<AppDestination>((ref) => AppDestination.garage);
+
+final themeModeProvider = StateProvider<ThemeMode>((ref) => ThemeMode.dark);
+
+final busMonitorOpenProvider = StateProvider<bool>((ref) => false);
+
+// ---------------------------------------------------------------------------
+// PSA DAM / OPR / RPO Decoder
+// ---------------------------------------------------------------------------
+
+/// PSA factory code lookup table (2-char plant suffix on B-pillar sticker).
+const Map<String, String> _psaFactoryNames = {
+  '89': 'Sochaux, France',
+  '88': 'Mulhouse, France',
+  '81': 'Poissy, France',
+  '82': 'Villaverde (Madrid), Spain',
+  '83': 'Ryton, United Kingdom',
+  '84': 'Kolín (TPCA), Czech Republic',
+  '85': 'Vesoul, France',
+  '76': 'Trnava, Slovakia',
+  '77': 'El Palomar, Argentina',
+  '78': 'Porto Real, Brazil',
+  'CA': 'Aulnay-sous-Bois, France',
+  'CJ': 'Rennes-la-Janais, France',
+  'FL': 'Mangualde, Portugal',
+  'FV': 'Vigo, Spain',
+  'U5': 'Sevel Nord (Valenciennes), France',
+  'U7': 'Heuliez (Cerizay), France',
+  'U8': 'Sevel Sud (Atessa), Italy',
+  'U9': 'Aulnay-sous-Bois, France',
+  'UW': 'Wuhan, China',
+};
+
+/// Decodes a PSA DAM / OPR / RPO string such as `11842`, `1184289`, `11842 89`,
+/// or `09612CJ` into an exact build date and assembly plant.
+///
+/// PSA OPR epoch: Day 0 = 8 November 1976 (Day 1 = 9 November 1976).
+DamInfo? damDecoder(String input) {
+  final cleaned = input.trim().toUpperCase().replaceAll(RegExp(r'[\s\-_/]+'), '');
+  if (cleaned.isEmpty) return null;
+
+  final match = RegExp(r'^(\d{4,5})([A-Z0-9]{2})?$').firstMatch(cleaned);
+  if (match == null) return null;
+
+  final opr = int.tryParse(match.group(1)!);
+  if (opr == null || opr < 1 || opr > 35000) return null;
+
+  final factoryCode = match.group(2) ?? '';
+  final buildDate = DateTime.utc(1976, 11, 8).add(Duration(days: opr));
+  final factoryName = factoryCode.isEmpty
+      ? 'Not specified (enter 2-char plant suffix)'
+      : (_psaFactoryNames[factoryCode] ?? 'Unknown PSA Plant ($factoryCode)');
+
+  return DamInfo(
+    oprNumber: opr,
+    buildDate: buildDate,
+    factoryCode: factoryCode,
+    factoryName: factoryName,
+  );
+}
+
+// ---------------------------------------------------------------------------
+// OG DiagBox Vehicle Assets & Garage State
+// ---------------------------------------------------------------------------
+
+const List<VehicleAsset> _fallbackVehicleAssets = [
+  VehicleAsset(
+    id: 'peugeot_308_t7',
+    brand: 'PEUGEOT',
+    modelName: '308 (T7)',
+    projectCode: 'T7',
+    architecture: 'AEE2004 Full CAN',
+    assetPath: 'assets/vehicles/308.png',
+    filename: '308.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_308_t9',
+    brand: 'PEUGEOT',
+    modelName: '308 (T9)',
+    projectCode: 'T9',
+    architecture: 'EMP2 UDS',
+    assetPath: 'assets/vehicles/308T9.png',
+    filename: '308T9.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_206',
+    brand: 'PEUGEOT',
+    modelName: '206',
+    projectCode: 'T1',
+    architecture: 'MUX VAN + K-Line',
+    assetPath: 'assets/vehicles/206.png',
+    filename: '206.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_207',
+    brand: 'PEUGEOT',
+    modelName: '207',
+    projectCode: 'A7',
+    architecture: 'AEE2004 Full CAN',
+    assetPath: 'assets/vehicles/207.png',
+    filename: '207.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_208',
+    brand: 'PEUGEOT',
+    modelName: '208',
+    projectCode: 'A9',
+    architecture: 'AEE2010 CAN',
+    assetPath: 'assets/vehicles/208.png',
+    filename: '208.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_307',
+    brand: 'PEUGEOT',
+    modelName: '307',
+    projectCode: 'T5/T6',
+    architecture: 'VAN / AEE2004 CAN',
+    assetPath: 'assets/vehicles/307.png',
+    filename: '307.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_407',
+    brand: 'PEUGEOT',
+    modelName: '407',
+    projectCode: 'D2',
+    architecture: 'AEE2004 Full CAN',
+    assetPath: 'assets/vehicles/407.png',
+    filename: '407.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_508',
+    brand: 'PEUGEOT',
+    modelName: '508',
+    projectCode: 'W2',
+    architecture: 'AEE2010 CAN',
+    assetPath: 'assets/vehicles/508.png',
+    filename: '508.png',
+  ),
+  VehicleAsset(
+    id: 'peugeot_3008',
+    brand: 'PEUGEOT',
+    modelName: '3008',
+    projectCode: 'T84',
+    architecture: 'AEE2004 / EMP2',
+    assetPath: 'assets/vehicles/3008.png',
+    filename: '3008.png',
+  ),
+  VehicleAsset(
+    id: 'citroen_c3',
+    brand: 'CITROEN',
+    modelName: 'C3',
+    projectCode: 'A51',
+    architecture: 'AEE2004 Full CAN',
+    assetPath: 'assets/vehicles/C3.png',
+    filename: 'C3.png',
+  ),
+  VehicleAsset(
+    id: 'citroen_c4',
+    brand: 'CITROEN',
+    modelName: 'C4',
+    projectCode: 'B7',
+    architecture: 'AEE2010 CAN',
+    assetPath: 'assets/vehicles/C4.png',
+    filename: 'C4.png',
+  ),
+  VehicleAsset(
+    id: 'citroen_c5',
+    brand: 'CITROEN',
+    modelName: 'C5 (X7)',
+    projectCode: 'X7',
+    architecture: 'AEE2004 Full CAN',
+    assetPath: 'assets/vehicles/C5X7.png',
+    filename: 'C5X7.png',
+  ),
+  VehicleAsset(
+    id: 'ds_ds3',
+    brand: 'DS',
+    modelName: 'DS 3',
+    projectCode: 'A55',
+    architecture: 'AEE2004 / AEE2010',
+    assetPath: 'assets/vehicles/DS3.png',
+    filename: 'DS3.png',
+  ),
+  VehicleAsset(
+    id: 'ds_ds5',
+    brand: 'DS',
+    modelName: 'DS 5',
+    projectCode: 'B81',
+    architecture: 'AEE2010 CAN',
+    assetPath: 'assets/vehicles/DS5.png',
+    filename: 'DS5.png',
+  ),
+  VehicleAsset(
+    id: 'opel_corsa_f',
+    brand: 'OPEL',
+    modelName: 'Corsa F',
+    projectCode: 'P2JO',
+    architecture: 'CMP / UDS',
+    assetPath: 'assets/vehicles/Corsa.png',
+    filename: 'Corsa.png',
+  ),
+];
+
+/// Loads original DiagBox vehicle artwork metadata from `assets/vehicles/manifest.json`,
+/// falling back gracefully to [_fallbackVehicleAssets] if the manifest is not yet built.
+final vehicleAssetsProvider = FutureProvider<List<VehicleAsset>>((ref) async {
+  try {
+    final raw = await rootBundle.loadString('assets/vehicles/manifest.json');
+    final decoded = jsonDecode(raw);
+    final List<dynamic> items;
+    if (decoded is List) {
+      items = decoded;
+    } else if (decoded is Map<String, dynamic> && decoded['vehicles'] is List) {
+      items = decoded['vehicles'] as List<dynamic>;
+    } else {
+      return _fallbackVehicleAssets;
+    }
+
+    final parsed = items
+        .whereType<Map<String, dynamic>>()
+        .map(VehicleAsset.fromJson)
+        .toList();
+    return parsed.isNotEmpty ? parsed : _fallbackVehicleAssets;
+  } catch (_) {
+    return _fallbackVehicleAssets;
+  }
+});
+
+final selectedVehicleAssetProvider = StateProvider<VehicleAsset?>(
+  (ref) => _fallbackVehicleAssets.first,
+);
+
+final List<GarageVehicle> _initialGarageVehicles = [
+  GarageVehicle(
+    vin: 'VF34C9HZH9S123456',
+    make: 'PEUGEOT',
+    model: '308 (T7) 1.6 HDi DV6TED4',
+    projectCode: 'T7',
+    architecture: 'AEE2004 Full CAN',
+    damCode: '1184289',
+    imageAssetPath: 'assets/vehicles/308.png',
+    lastScannedAt: DateTime(2026, 12, 20, 11, 30),
+    lastDtcCount: 5,
+    mileageKm: 142810,
+  ),
+  GarageVehicle(
+    vin: 'VF32CRFN123456789',
+    make: 'PEUGEOT',
+    model: '206 2.0 GTi (EW10J4)',
+    projectCode: 'T1',
+    architecture: 'MUX VAN + K-Line',
+    damCode: '0961288',
+    imageAssetPath: 'assets/vehicles/206.png',
+    lastScannedAt: DateTime(2026, 12, 14, 16, 45),
+    lastDtcCount: 0,
+    mileageKm: 188420,
+  ),
+];
+
+class GarageVehiclesNotifier extends StateNotifier<List<GarageVehicle>> {
+  GarageVehiclesNotifier() : super(_initialGarageVehicles);
+
+  void addVehicle(GarageVehicle vehicle) {
+    final existingIdx = state.indexWhere((v) => v.vin == vehicle.vin);
+    if (existingIdx >= 0) {
+      final updated = [...state];
+      updated[existingIdx] = vehicle;
+      state = updated;
+    } else {
+      state = [vehicle, ...state];
+    }
+  }
+
+  GarageVehicle selectOrCreateFromAsset(VehicleAsset asset) {
+    final existing = state.where(
+      (v) =>
+          v.imageAssetPath == asset.assetPath ||
+          (v.make.toUpperCase() == asset.brand.toUpperCase() &&
+              v.model.toLowerCase().contains(asset.modelName.toLowerCase())),
+    );
+    if (existing.isNotEmpty) {
+      return existing.first;
+    }
+
+    final prefix = switch (asset.brand.toUpperCase()) {
+      'PEUGEOT' => 'VF3',
+      'CITROEN' => 'VF7',
+      'DS' => 'VR1',
+      'OPEL' => 'VXK',
+      _ => 'VF3',
+    };
+    final suffix = asset.id
+        .replaceAll(RegExp(r'[^A-Za-z0-9]'), '')
+        .toUpperCase()
+        .padRight(8, '0')
+        .substring(0, 8);
+    final syntheticVin = '${prefix}000$suffix'.padRight(17, '9').substring(0, 17);
+
+    final created = GarageVehicle(
+      vin: syntheticVin,
+      make: asset.brand,
+      model: asset.modelName,
+      projectCode: asset.projectCode.isEmpty ? 'PSA' : asset.projectCode,
+      architecture: asset.architecture,
+      damCode: '1184289',
+      imageAssetPath: asset.assetPath,
+      lastScannedAt: DateTime.now(),
+      lastDtcCount: 0,
+      mileageKm: 96400,
+    );
+    state = [created, ...state];
+    return created;
+  }
+
+  void updateDtcCount(String vin, int count) {
+    state = [
+      for (final v in state)
+        if (v.vin == vin)
+          GarageVehicle(
+            vin: v.vin,
+            make: v.make,
+            model: v.model,
+            projectCode: v.projectCode,
+            architecture: v.architecture,
+            damCode: v.damCode,
+            imageAssetPath: v.imageAssetPath,
+            lastScannedAt: DateTime.now(),
+            lastDtcCount: count,
+            mileageKm: v.mileageKm,
+          )
+        else
+          v,
+    ];
+  }
+}
+
+final garageVehiclesProvider =
+    StateNotifierProvider<GarageVehiclesNotifier, List<GarageVehicle>>(
+  (ref) => GarageVehiclesNotifier(),
+);
+
+final activeGarageVehicleProvider = StateProvider<GarageVehicle>(
+  (ref) => _initialGarageVehicles.first,
+);
+
+// ---------------------------------------------------------------------------
+// Adapter Discovery & Connection State
+// ---------------------------------------------------------------------------
+
+const List<AdapterInfo> _defaultAdapters = [
+  AdapterInfo(
+    id: 'mock_psa_308',
+    name: 'Mock PSA Vehicle (Peugeot 308 T7 Demo)',
+    uri: 'mock://psa-308-t7-aee2004',
+    firmwareVersion: 'pp2000-hal::mock v0.1',
+    transport: AdapterTransport.mock,
+    isConnected: true,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: true,
+      supportsKlinePin7: true,
+      supportsKlineMux: true,
+      supportsPsa2: true,
+      supportsDoip: false,
+      supportsStnExtensions: true,
+      maxIsotpPayload: 8192,
+    ),
+  ),
+  AdapterInfo(
+    id: 'actia_xs_usb',
+    name: 'Actia Evolution XS (Rev C)',
+    uri: 'usb://103A:F008',
+    firmwareVersion: 'APPLI_XS_Fuji 4.3.7',
+    transport: AdapterTransport.actiaUsb,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: true,
+      supportsKlinePin7: true,
+      supportsKlineMux: true,
+      supportsPsa2: true,
+      supportsDoip: false,
+      supportsStnExtensions: false,
+      maxIsotpPayload: 8192,
+    ),
+  ),
+  AdapterInfo(
+    id: 'vlinker_mc_ble',
+    name: 'Vgate vLinker MC+ (BLE)',
+    uri: 'ble://AA:BB:CC:11:22:33',
+    firmwareVersion: 'STN2255 v2.2.88',
+    transport: AdapterTransport.ble,
+    rssiDbm: -58,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: false,
+      supportsKlinePin7: true,
+      supportsKlineMux: false,
+      supportsPsa2: false,
+      supportsDoip: false,
+      supportsStnExtensions: true,
+      maxIsotpPayload: 4095,
+    ),
+  ),
+  AdapterInfo(
+    id: 'obdlink_mx_wifi',
+    name: 'OBDLink MX+ (Wi-Fi TCP)',
+    uri: 'tcp://192.168.0.10:35000',
+    firmwareVersion: 'STN2255 v5.6.19',
+    transport: AdapterTransport.wifiTcp,
+    rssiDbm: -62,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: false,
+      supportsKlinePin7: true,
+      supportsKlineMux: false,
+      supportsPsa2: false,
+      supportsDoip: false,
+      supportsStnExtensions: true,
+      maxIsotpPayload: 4095,
+    ),
+  ),
+  AdapterInfo(
+    id: 'linux_socketcan_can0',
+    name: 'Linux SocketCAN (can0)',
+    uri: 'socketcan://can0?bitrate=500000',
+    firmwareVersion: 'Kernel ISO-TP (500 kbps · UP)',
+    transport: AdapterTransport.socketCan,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: false,
+      supportsKlinePin7: false,
+      supportsKlineMux: false,
+      supportsPsa2: false,
+      supportsDoip: false,
+      supportsStnExtensions: false,
+      maxIsotpPayload: 4095,
+    ),
+  ),
+  AdapterInfo(
+    id: 'elm327_v21_clone',
+    name: 'OBDII Mini ELM327 v2.1 (Clone)',
+    uri: 'ble://00:1D:A5:68:98:8A',
+    firmwareVersion: 'ELM327 v2.1 (No ATFCSM 1)',
+    transport: AdapterTransport.ble,
+    isCheapElmClone: true,
+    rssiDbm: -74,
+    capabilities: AdapterCapabilities(
+      supportsHsCan: true,
+      supportsLsCanPins3And8: false,
+      supportsKlinePin7: true,
+      supportsKlineMux: false,
+      supportsPsa2: false,
+      supportsDoip: false,
+      supportsStnExtensions: false,
+      maxIsotpPayload: 7,
+    ),
+  ),
+];
+
+class DiscoveredAdaptersNotifier extends StateNotifier<List<AdapterInfo>> {
+  final Ref _ref;
+
+  DiscoveredAdaptersNotifier(this._ref) : super(_defaultAdapters);
+
+  void connect(String adapterId) {
+    state = [
+      for (final a in state)
+        AdapterInfo(
+          id: a.id,
+          name: a.name,
+          uri: a.uri,
+          firmwareVersion: a.firmwareVersion,
+          transport: a.transport,
+          capabilities: a.capabilities,
+          isConnected: a.id == adapterId,
+          isCheapElmClone: a.isCheapElmClone,
+          rssiDbm: a.rssiDbm,
+        ),
+    ];
+
+    final connected = state.firstWhere(
+      (a) => a.id == adapterId,
+      orElse: () => state.first,
+    );
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'RX',
+            layer: connected.transport == AdapterTransport.actiaUsb ? 'ACTIA' : 'AT',
+            channel: connected.name,
+            payloadHex: connected.isCheapElmClone
+                ? '45 4C 4D 33 32 37 20 76 32 2E 31 20 3F'
+                : '4F 4B 20 43 4F 4E 4E 45 43 54 45 44',
+            decodedNote: connected.isCheapElmClone
+                ? 'WARNING: ATFCSM 1 rejected (?) — PSA multi-frame flow control unsupported'
+                : 'Connected (${connected.firmwareVersion}) · +BAT 12.6V',
+          ),
+        );
+  }
+
+  void disconnect() {
+    state = [
+      for (final a in state)
+        AdapterInfo(
+          id: a.id,
+          name: a.name,
+          uri: a.uri,
+          firmwareVersion: a.firmwareVersion,
+          transport: a.transport,
+          capabilities: a.capabilities,
+          isConnected: false,
+          isCheapElmClone: a.isCheapElmClone,
+          rssiDbm: a.rssiDbm,
+        ),
+    ];
+  }
+
+  void connectDemoMode() {
+    connect('mock_psa_308');
+    final demoVehicle = _initialGarageVehicles.first;
+    _ref.read(activeGarageVehicleProvider.notifier).state = demoVehicle;
+    _ref.read(selectedVehicleAssetProvider.notifier).state =
+        _fallbackVehicleAssets.first;
+  }
+
+  Future<void> rescan() async {
+    _ref.read(busActivityProvider.notifier).pulseTx();
+    await Future<void>.delayed(const Duration(milliseconds: 350));
+    _ref.read(busActivityProvider.notifier).pulseRx();
+  }
+}
+
+final discoveredAdaptersProvider =
+    StateNotifierProvider<DiscoveredAdaptersNotifier, List<AdapterInfo>>(
+  (ref) => DiscoveredAdaptersNotifier(ref),
+);
+
+final activeAdapterProvider = Provider<AdapterInfo?>((ref) {
+  final adapters = ref.watch(discoveredAdaptersProvider);
+  for (final a in adapters) {
+    if (a.isConnected) return a;
+  }
+  return null;
+});
+
+// ---------------------------------------------------------------------------
+// Battery Voltage & Bus TX/RX Activity LEDs
+// ---------------------------------------------------------------------------
+
+final batteryVoltageProvider = StreamProvider<double>((ref) async* {
+  yield 12.6;
+  var tick = 0;
+  await for (final _ in Stream<void>.periodic(const Duration(milliseconds: 1200))) {
+    tick++;
+    final dpf = ref.read(dpfStatusProvider);
+    final base = dpf.regenActive ? 14.15 : 12.60;
+    final ripple = math.sin(tick * 0.7) * 0.04 + math.cos(tick * 0.3) * 0.02;
+    yield double.parse((base + ripple).toStringAsFixed(2));
+  }
+});
+
+@immutable
+class BusActivityState {
+  final bool txActive;
+  final bool rxActive;
+  final DateTime? lastActivity;
+
+  const BusActivityState({
+    this.txActive = false,
+    this.rxActive = false,
+    this.lastActivity,
+  });
+}
+
+class BusActivityNotifier extends StateNotifier<BusActivityState> {
+  Timer? _txTimer;
+  Timer? _rxTimer;
+
+  BusActivityNotifier() : super(const BusActivityState());
+
+  void pulseTx() {
+    _txTimer?.cancel();
+    state = BusActivityState(
+      txActive: true,
+      rxActive: state.rxActive,
+      lastActivity: DateTime.now(),
+    );
+    _txTimer = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) {
+        state = BusActivityState(
+          txActive: false,
+          rxActive: state.rxActive,
+          lastActivity: state.lastActivity,
+        );
+      }
+    });
+  }
+
+  void pulseRx() {
+    _rxTimer?.cancel();
+    state = BusActivityState(
+      txActive: state.txActive,
+      rxActive: true,
+      lastActivity: DateTime.now(),
+    );
+    _rxTimer = Timer(const Duration(milliseconds: 180), () {
+      if (mounted) {
+        state = BusActivityState(
+          txActive: state.txActive,
+          rxActive: false,
+          lastActivity: state.lastActivity,
+        );
+      }
+    });
+  }
+
+  void pulseTxRx() {
+    pulseTx();
+    Future<void>.delayed(const Duration(milliseconds: 60), () {
+      if (mounted) pulseRx();
+    });
+  }
+
+  @override
+  void dispose() {
+    _txTimer?.cancel();
+    _rxTimer?.cancel();
+    super.dispose();
+  }
+}
+
+final busActivityProvider =
+    StateNotifierProvider<BusActivityNotifier, BusActivityState>(
+  (ref) => BusActivityNotifier(),
+);
+
+// ---------------------------------------------------------------------------
+// 13 PSA ECUs & Progressive Global Test
+// ---------------------------------------------------------------------------
+
+final List<DtcItem> _edc16Dtcs = [
+  const DtcItem(
+    code: 'P0299',
+    description:
+        'Turbocharger pressure regulation: Measured pressure too low compared to reference',
+    ecuId: 'EDC16C34',
+    statusMask: 0xAF,
+    confirmed: true,
+    active: true,
+    milOn: true,
+    mileageKm: 142794,
+    voltageV: 14.2,
+    freezeFrame: {
+      'Engine Speed': '2,640 rpm',
+      'Vehicle Speed': '94 km/h',
+      'Measured Boost': '1,380 mbar',
+      'Boost Target': '2,120 mbar',
+      'Turbo Solenoid RCO': '78.4 %',
+      'Coolant Temp': '88 °C',
+      'Atmospheric Press': '1,008 mbar',
+    },
+  ),
+  const DtcItem(
+    code: 'P1351',
+    description: 'Pre-heating relay circuit: Relay controlled and glow plugs not fed',
+    ecuId: 'EDC16C34',
+    statusMask: 0x24,
+    pending: true,
+    mileageKm: 142510,
+    voltageV: 12.1,
+    freezeFrame: {
+      'Engine Speed': '0 rpm',
+      'Coolant Temp': '9 °C',
+      'Battery Voltage': '12.1 V',
+    },
+  ),
+];
+
+final List<DtcItem> _bsiDtcs = [
+  const DtcItem(
+    code: 'F40A',
+    description: 'Oil level gauge sensor fault: Invalid value received on engine bus',
+    ecuId: 'BSI2004',
+    statusMask: 0x89,
+    confirmed: true,
+    active: true,
+    mileageKm: 142620,
+    voltageV: 12.5,
+    freezeFrame: {
+      'Ignition State': 'APC ON',
+      'BSI Wake State': 'Main Wake',
+      'Battery Voltage': '12.5 V',
+    },
+  ),
+  const DtcItem(
+    code: 'F99C',
+    description: 'Left front sidelamp output: Open circuit or bulb blown',
+    ecuId: 'BSI2004',
+    statusMask: 0x20,
+    pending: true,
+    mileageKm: 142700,
+    voltageV: 14.1,
+  ),
+];
+
+final List<DtcItem> _espDtcs = [
+  const DtcItem(
+    code: 'U1208',
+    description:
+        'Communication with Engine Management ECU (EDC16C34): Invalid torque data received',
+    ecuId: 'ESP_MK60',
+    statusMask: 0x28,
+    pending: true,
+    mileageKm: 142794,
+    voltageV: 14.2,
+    isCascadedSymptom: true,
+    suspectedRootCauseEcu: 'EDC16C34',
+    freezeFrame: {
+      'Vehicle Speed': '94 km/h',
+      'Engine Torque Frame': 'INVALID (0xFF)',
+      'Correlated Root ECU': 'EDC16C34 (P0299)',
+    },
+  ),
+];
+
+List<EcuNode> _buildInitialEcus({bool scanned = true}) => [
+      EcuNode(
+        id: 'BSI2004',
+        name: 'BSI2004 (Body Systems Interface)',
+        family: 'Gateway / Body',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x752,
+        rxId: 0x652,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'JC BSI2004_P08 · SW 9664059080' : null,
+        dtcs: scanned ? _bsiDtcs : const [],
+      ),
+      EcuNode(
+        id: 'EDC16C34',
+        name: 'EDC16C34 (1.6 HDi Engine)',
+        family: 'Powertrain',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x6A8,
+        rxId: 0x688,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'BOSCH EDC16C34 · DV6TED4 · 9664843780' : null,
+        dtcs: scanned ? _edc16Dtcs : const [],
+      ),
+      EcuNode(
+        id: 'ESP_MK60',
+        name: 'ESP81 / MK60 (ABS / Stability)',
+        family: 'Chassis / Brakes',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x6AD,
+        rxId: 0x68D,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'BOSCH ESP8.1 · SW 9665344180' : null,
+        dtcs: scanned ? _espDtcs : const [],
+      ),
+      EcuNode(
+        id: 'AIRBAG_RBG',
+        name: 'RBG (Airbag & Pretensioners)',
+        family: 'Safety',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x6AF,
+        rxId: 0x68F,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'AUTOLIV SAC_AUTOLIV · 9665100280' : null,
+      ),
+      EcuNode(
+        id: 'DAE_STEER',
+        name: 'DAE (Electro-Hydraulic Steering)',
+        family: 'Chassis / Steering',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x6B5,
+        rxId: 0x695,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'KOYO GEP2 · SW 9664981280' : null,
+      ),
+      EcuNode(
+        id: 'BSM_FUSE',
+        name: 'BSM (Engine Relay Fusebox)',
+        family: 'Power Distribution',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x752,
+        rxId: 0x652,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'DELPHI BSM-R02 · 9664706180' : null,
+      ),
+      EcuNode(
+        id: 'ADDGO_FAP',
+        name: 'ADDGO3 (Eolys FAP Additive Pump)',
+        family: 'Emissions / DPF',
+        bus: EcuBus.hsCan,
+        protocol: 'KWP2000-CAN',
+        txId: 0x6B0,
+        rxId: 0x690,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'MARWAL ADDGO3 · SW 9663912080' : null,
+      ),
+      EcuNode(
+        id: 'CLIM_AUTO',
+        name: 'CLIM (Dual-Zone Automatic A/C)',
+        family: 'Comfort / HVAC',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x764,
+        rxId: 0x664,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'VALEO CLIM_T7 · SW 9664231080' : null,
+      ),
+      EcuNode(
+        id: 'RD4_AUDIO',
+        name: 'RD4 (Audio Head Unit)',
+        family: 'Infotainment',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x760,
+        rxId: 0x660,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'BLAUPUNKT RD4 N1M-02 · 9664769877' : null,
+      ),
+      EcuNode(
+        id: 'EMF_DISP',
+        name: 'EMF-C (Multifunction Display)',
+        family: 'Infotainment',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x765,
+        rxId: 0x665,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'JOHNSON CONTROLS EMF-C · 9664644280' : null,
+      ),
+      EcuNode(
+        id: 'AAS_PARK',
+        name: 'AAS (Rear Parking Aid)',
+        family: 'Driver Assist',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x75E,
+        rxId: 0x65E,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'VALEO AAS_4C · SW 9663821780' : null,
+      ),
+      EcuNode(
+        id: 'COMBINE',
+        name: 'COMBINE (Instrument Cluster)',
+        family: 'Cockpit',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x75F,
+        rxId: 0x65F,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'MARELLI COMB_T7 · SW 9665094480' : null,
+      ),
+      EcuNode(
+        id: 'COM2000',
+        name: 'COM2005 (Steering Column Switch)',
+        family: 'Cockpit',
+        bus: EcuBus.lsCan,
+        protocol: 'KWP2000-LS',
+        txId: 0x768,
+        rxId: 0x668,
+        status: scanned ? EcuScanStatus.present : EcuScanStatus.pending,
+        identification: scanned ? 'DELPHI COM2005 · SW 96643928XT' : null,
+      ),
+    ];
+
+final globalTestRunningProvider = StateProvider<bool>((ref) => false);
+
+class EcuNodesNotifier extends StateNotifier<List<EcuNode>> {
+  final Ref _ref;
+  bool _cancelRequested = false;
+
+  EcuNodesNotifier(this._ref) : super(_buildInitialEcus(scanned: true));
+
+  Future<void> startGlobalTest() async {
+    if (_ref.read(globalTestRunningProvider)) return;
+    _cancelRequested = false;
+    _ref.read(globalTestRunningProvider.notifier).state = true;
+
+    final adapter = _ref.read(activeAdapterProvider);
+    final supportsLsCan = adapter?.capabilities.supportsLsCanPins3And8 ?? true;
+    final template = _buildInitialEcus(scanned: true);
+
+    state = _buildInitialEcus(scanned: false);
+
+    for (var i = 0; i < state.length; i++) {
+      if (_cancelRequested || !mounted) break;
+
+      final ecu = state[i];
+      state = [
+        for (var j = 0; j < state.length; j++)
+          if (j == i) ecu.copyWith(status: EcuScanStatus.scanning) else state[j],
+      ];
+
+      final txHex = '0x${ecu.txId.toRadixString(16).toUpperCase()}';
+      final rxHex = '0x${ecu.rxId.toRadixString(16).toUpperCase()}';
+
+      _ref.read(busActivityProvider.notifier).pulseTx();
+      _ref.read(busLogsProvider.notifier).addFrame(
+            BusLogFrame(
+              timestamp: DateTime.now(),
+              direction: 'TX',
+              layer: 'KWP',
+              channel: txHex,
+              payloadHex: '21 80',
+              decodedNote: 'ReadEcuIdentification (${ecu.id})',
+            ),
+          );
+
+      await Future<void>.delayed(const Duration(milliseconds: 220));
+      if (_cancelRequested || !mounted) break;
+
+      final reachable = ecu.bus != EcuBus.lsCan || supportsLsCan;
+      final result = template[i];
+
+      if (reachable) {
+        _ref.read(busActivityProvider.notifier).pulseRx();
+        _ref.read(busLogsProvider.notifier).addFrame(
+              BusLogFrame(
+                timestamp: DateTime.now(),
+                direction: 'RX',
+                layer: 'KWP',
+                channel: rxHex,
+                payloadHex: '61 80 96 64 05 90 80',
+                decodedNote:
+                    '${ecu.id} OK · ${result.dtcs.length} DTC(s) · ${result.identification ?? ''}',
+              ),
+            );
+      } else {
+        _ref.read(busLogsProvider.notifier).addFrame(
+              BusLogFrame(
+                timestamp: DateTime.now(),
+                direction: 'RX',
+                layer: 'CAN',
+                channel: rxHex,
+                payloadHex: 'NO DATA',
+                decodedNote:
+                    '${ecu.id} unreachable — LS-CAN Pins 3&8 adapter/cable required',
+              ),
+            );
+      }
+
+      state = [
+        for (var j = 0; j < state.length; j++)
+          if (j == i)
+            ecu.copyWith(
+              status: reachable ? EcuScanStatus.present : EcuScanStatus.absent,
+              identification: reachable ? result.identification : null,
+              dtcs: reachable ? result.dtcs : const [],
+            )
+          else
+            state[j],
+      ];
+    }
+
+    if (mounted) {
+      _ref.read(globalTestRunningProvider.notifier).state = false;
+      final totalDtcs = state.fold<int>(0, (sum, e) => sum + e.dtcCount);
+      final activeVehicle = _ref.read(activeGarageVehicleProvider);
+      _ref
+          .read(garageVehiclesProvider.notifier)
+          .updateDtcCount(activeVehicle.vin, totalDtcs);
+    }
+  }
+
+  void stopGlobalTest() {
+    _cancelRequested = true;
+    _ref.read(globalTestRunningProvider.notifier).state = false;
+  }
+
+  Future<void> clearAllDtcs() async {
+    for (final ecu in state) {
+      if (ecu.dtcs.isNotEmpty) {
+        await clearEcuDtcs(ecu.id);
+      }
+    }
+  }
+
+  Future<void> clearEcuDtcs(String ecuId) async {
+    final idx = state.indexWhere((e) => e.id == ecuId);
+    if (idx < 0) return;
+
+    final ecu = state[idx];
+    final txHex = '0x${ecu.txId.toRadixString(16).toUpperCase()}';
+    final rxHex = '0x${ecu.rxId.toRadixString(16).toUpperCase()}';
+
+    _ref.read(busActivityProvider.notifier).pulseTx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'UDS',
+            channel: txHex,
+            payloadHex: '14 FF FF',
+            decodedNote: 'ClearDiagnosticInformation (${ecu.id})',
+          ),
+        );
+
+    await Future<void>.delayed(const Duration(milliseconds: 160));
+    if (!mounted) return;
+
+    _ref.read(busActivityProvider.notifier).pulseRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'RX',
+            layer: 'UDS',
+            channel: rxHex,
+            payloadHex: '54',
+            decodedNote: 'PositiveResponse ClearDTC (${ecu.id})',
+          ),
+        );
+
+    state = [
+      for (final e in state)
+        if (e.id == ecuId) e.copyWith(dtcs: const []) else e,
+    ];
+
+    final totalDtcs = state.fold<int>(0, (sum, e) => sum + e.dtcCount);
+    final activeVehicle = _ref.read(activeGarageVehicleProvider);
+    _ref
+        .read(garageVehiclesProvider.notifier)
+        .updateDtcCount(activeVehicle.vin, totalDtcs);
+  }
+}
+
+final ecuNodesProvider =
+    StateNotifierProvider<EcuNodesNotifier, List<EcuNode>>(
+  (ref) => EcuNodesNotifier(ref),
+);
+
+final globalTestProgressProvider = Provider<double>((ref) {
+  final ecus = ref.watch(ecuNodesProvider);
+  if (ecus.isEmpty) return 0;
+  final completed = ecus
+      .where((e) =>
+          e.status == EcuScanStatus.present ||
+          e.status == EcuScanStatus.absent ||
+          e.status == EcuScanStatus.error)
+      .length;
+  return completed / ecus.length;
+});
+
+final selectedEcuIdProvider = StateProvider<String>((ref) => 'EDC16C34');
+
+final selectedEcuProvider = Provider<EcuNode?>((ref) {
+  final id = ref.watch(selectedEcuIdProvider);
+  final ecus = ref.watch(ecuNodesProvider);
+  for (final e in ecus) {
+    if (e.id == id) return e;
+  }
+  return ecus.isNotEmpty ? ecus.first : null;
+});
+
+// ---------------------------------------------------------------------------
+// Live Data PIDs & 10 Hz Simulated Telemetry Stream
+// ---------------------------------------------------------------------------
+
+const List<LivePid> _initialLivePids = [
+  LivePid(
+    id: 'rpm',
+    ecuId: 'EDC16C34',
+    name: 'Engine Speed',
+    didHex: '0x21 C1',
+    unit: 'rpm',
+    value: 842,
+    minValue: 0,
+    maxValue: 5500,
+    warnHigh: 4500,
+    rawHex: '03 4A',
+    pinned: true,
+  ),
+  LivePid(
+    id: 'coolant_temp',
+    ecuId: 'EDC16C34',
+    name: 'Coolant Temperature',
+    didHex: '0x21 C2',
+    unit: '°C',
+    value: 88.4,
+    minValue: -20,
+    maxValue: 130,
+    warnHigh: 105,
+    rawHex: '80',
+    pinned: true,
+  ),
+  LivePid(
+    id: 'boost_pressure',
+    ecuId: 'EDC16C34',
+    name: 'Turbo Boost Pressure',
+    didHex: '0x21 C4',
+    unit: 'mbar',
+    value: 1042,
+    minValue: 800,
+    maxValue: 2600,
+    warnHigh: 2350,
+    rawHex: '04 12',
+    pinned: true,
+  ),
+  LivePid(
+    id: 'battery_voltage',
+    ecuId: 'BSI2004',
+    name: 'Battery Voltage (+BAT)',
+    didHex: '0x21 04',
+    unit: 'V',
+    value: 12.6,
+    minValue: 9.0,
+    maxValue: 16.0,
+    warnLow: 11.8,
+    warnHigh: 14.9,
+    rawHex: '7E',
+    pinned: true,
+  ),
+  LivePid(
+    id: 'dpf_soot_mass',
+    ecuId: 'EDC16C34',
+    name: 'DPF Soot Mass',
+    didHex: '0x21 D2',
+    unit: 'g',
+    value: 24.8,
+    minValue: 0,
+    maxValue: 50,
+    warnHigh: 35,
+    rawHex: '00 F8',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'dpf_diff_pressure',
+    ecuId: 'EDC16C34',
+    name: 'DPF Diff Pressure',
+    didHex: '0x21 D3',
+    unit: 'mbar',
+    value: 38.5,
+    minValue: 0,
+    maxValue: 350,
+    warnHigh: 200,
+    rawHex: '01 81',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'inj_trim_1',
+    ecuId: 'EDC16C34',
+    name: 'Injector 1 Correction',
+    didHex: '0x21 E1',
+    unit: 'mg/str',
+    value: 0.14,
+    minValue: -5.0,
+    maxValue: 5.0,
+    warnHigh: 2.5,
+    warnLow: -2.5,
+    rawHex: '00 0E',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'inj_trim_2',
+    ecuId: 'EDC16C34',
+    name: 'Injector 2 Correction',
+    didHex: '0x21 E2',
+    unit: 'mg/str',
+    value: -0.22,
+    minValue: -5.0,
+    maxValue: 5.0,
+    warnHigh: 2.5,
+    warnLow: -2.5,
+    rawHex: 'FF EA',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'inj_trim_3',
+    ecuId: 'EDC16C34',
+    name: 'Injector 3 Correction',
+    didHex: '0x21 E3',
+    unit: 'mg/str',
+    value: 0.31,
+    minValue: -5.0,
+    maxValue: 5.0,
+    warnHigh: 2.5,
+    warnLow: -2.5,
+    rawHex: '00 1F',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'inj_trim_4',
+    ecuId: 'EDC16C34',
+    name: 'Injector 4 Correction',
+    didHex: '0x21 E4',
+    unit: 'mg/str',
+    value: -0.23,
+    minValue: -5.0,
+    maxValue: 5.0,
+    warnHigh: 2.5,
+    warnLow: -2.5,
+    rawHex: 'FF E9',
+    pinned: false,
+  ),
+  LivePid(
+    id: 'vehicle_speed',
+    ecuId: 'ESP_MK60',
+    name: 'Vehicle Speed',
+    didHex: '0x21 A0',
+    unit: 'km/h',
+    value: 0,
+    minValue: 0,
+    maxValue: 240,
+    rawHex: '00 00',
+    pinned: false,
+  ),
+];
+
+class LivePidsNotifier extends StateNotifier<List<LivePid>> {
+  LivePidsNotifier() : super(_initialLivePids);
+
+  void togglePin(String pidId) {
+    state = [
+      for (final p in state)
+        if (p.id == pidId) p.copyWith(pinned: !p.pinned) else p,
+    ];
+  }
+
+  void updateFromSample(LiveSample sample) {
+    state = [
+      for (final p in state)
+        if (sample.values.containsKey(p.id))
+          p.copyWith(
+            value: sample.values[p.id]!,
+            rawHex: _encodeRawHex(sample.values[p.id]!),
+          )
+        else
+          p,
+    ];
+  }
+
+  static String _encodeRawHex(double v) {
+    final scaled = (v.abs() * 10).round().clamp(0, 65535);
+    final hi = ((scaled >> 8) & 0xFF).toRadixString(16).padLeft(2, '0');
+    final lo = (scaled & 0xFF).toRadixString(16).padLeft(2, '0');
+    return '${hi.toUpperCase()} ${lo.toUpperCase()}';
+  }
+}
+
+final livePidsProvider =
+    StateNotifierProvider<LivePidsNotifier, List<LivePid>>(
+  (ref) => LivePidsNotifier(),
+);
+
+/// Smooth 10 Hz simulated live telemetry stream powering oscilloscope & PID cards.
+final liveSampleStreamProvider = StreamProvider<LiveSample>((ref) async* {
+  var t = 0.0;
+  await for (final _ in Stream<void>.periodic(const Duration(milliseconds: 100))) {
+    t += 0.1;
+    final dpf = ref.read(dpfStatusProvider);
+    final regenBoost = dpf.regenActive ? 1400.0 : 0.0;
+
+    final rpm = (840 +
+            regenBoost +
+            math.sin(t * 0.9) * 320 +
+            math.sin(t * 2.3) * 45)
+        .clamp(780.0, 4200.0);
+    final coolant = (88.0 + math.sin(t * 0.15) * 2.4).clamp(70.0, 102.0);
+    final boost = (1015 + (rpm - 780) * 0.42 + math.sin(t * 1.1) * 35)
+        .clamp(980.0, 2250.0);
+    final batt = dpf.regenActive
+        ? 14.15 + math.sin(t * 0.8) * 0.05
+        : 12.60 + math.sin(t * 0.8) * 0.04;
+    final soot = dpf.sootMassGrams;
+    final diffP =
+        (dpf.diffPressureMbar + (rpm - 800) * 0.025 + math.sin(t * 1.5) * 3.0)
+            .clamp(5.0, 260.0);
+    final speed = dpf.regenActive
+        ? 0.0
+        : (math.max(0.0, math.sin(t * 0.35) * 68)).roundToDouble();
+
+    final sample = LiveSample(
+      timestamp: DateTime.now(),
+      values: {
+        'rpm': double.parse(rpm.toStringAsFixed(0)),
+        'coolant_temp': double.parse(coolant.toStringAsFixed(1)),
+        'boost_pressure': double.parse(boost.toStringAsFixed(0)),
+        'battery_voltage': double.parse(batt.toStringAsFixed(2)),
+        'dpf_soot_mass': double.parse(soot.toStringAsFixed(1)),
+        'dpf_diff_pressure': double.parse(diffP.toStringAsFixed(1)),
+        'inj_trim_1': double.parse((0.14 + math.sin(t * 1.2) * 0.08).toStringAsFixed(2)),
+        'inj_trim_2': double.parse((-0.22 + math.cos(t * 1.1) * 0.09).toStringAsFixed(2)),
+        'inj_trim_3': double.parse((0.31 + math.sin(t * 0.9) * 0.07).toStringAsFixed(2)),
+        'inj_trim_4': double.parse((-0.23 + math.cos(t * 1.3) * 0.08).toStringAsFixed(2)),
+        'vehicle_speed': speed,
+      },
+    );
+
+    ref.read(livePidsProvider.notifier).updateFromSample(sample);
+    yield sample;
+  }
+});
+
+// ---------------------------------------------------------------------------
+// Power-User Bus Monitor Logs & Raw UDS Console
+// ---------------------------------------------------------------------------
+
+final List<BusLogFrame> _initialBusLogs = [
+  BusLogFrame(
+    timestamp: DateTime.now().subtract(const Duration(seconds: 6)),
+    direction: 'TX',
+    layer: 'AT',
+    channel: 'HAL',
+    payloadHex: '41 54 49',
+    decodedNote: 'ATI — Adapter identification probe',
+  ),
+  BusLogFrame(
+    timestamp: DateTime.now().subtract(const Duration(seconds: 5)),
+    direction: 'RX',
+    layer: 'AT',
+    channel: 'HAL',
+    payloadHex: '70 70 32 30 30 30 2D 6D 6F 63 6B',
+    decodedNote: 'pp2000-hal::mock ready · +BAT 12.6V',
+  ),
+  BusLogFrame(
+    timestamp: DateTime.now().subtract(const Duration(seconds: 4)),
+    direction: 'TX',
+    layer: 'KWP',
+    channel: '0x752',
+    payloadHex: '21 81',
+    decodedNote: 'ReadVIN (BSI2004)',
+  ),
+  BusLogFrame(
+    timestamp: DateTime.now().subtract(const Duration(seconds: 3)),
+    direction: 'RX',
+    layer: 'KWP',
+    channel: '0x652',
+    payloadHex: '61 81 56 46 33 34 43 39 48 5A 48 39 53 31 32 33 34 35 36',
+    decodedNote: 'VIN = VF34C9HZH9S123456 (ISO-TP 3 frames)',
+  ),
+];
+
+class BusLogsNotifier extends StateNotifier<List<BusLogFrame>> {
+  final Ref _ref;
+
+  BusLogsNotifier(this._ref) : super(_initialBusLogs);
+
+  void addFrame(BusLogFrame frame) {
+    final next = [...state, frame];
+    state = next.length > 500 ? next.sublist(next.length - 500) : next;
+  }
+
+  void clear() {
+    state = const [];
+  }
+
+  Future<void> sendRawUds(String ecuId, String hex) async {
+    final normalized = hex
+        .trim()
+        .toUpperCase()
+        .replaceAll(RegExp(r'[^0-9A-F]'), ' ')
+        .split(RegExp(r'\s+'))
+        .where((s) => s.isNotEmpty)
+        .join(' ');
+    if (normalized.isEmpty) return;
+
+    final ecus = _ref.read(ecuNodesProvider);
+    final ecu = ecus.firstWhere(
+      (e) => e.id == ecuId,
+      orElse: () => ecus.first,
+    );
+    final txHex = '0x${ecu.txId.toRadixString(16).toUpperCase()}';
+    final rxHex = '0x${ecu.rxId.toRadixString(16).toUpperCase()}';
+
+    _ref.read(busActivityProvider.notifier).pulseTx();
+    addFrame(
+      BusLogFrame(
+        timestamp: DateTime.now(),
+        direction: 'TX',
+        layer: 'UDS',
+        channel: txHex,
+        payloadHex: normalized,
+        decodedNote: 'Raw request -> ${ecu.id}',
+      ),
+    );
+
+    await Future<void>.delayed(const Duration(milliseconds: 90));
+    if (!mounted) return;
+
+    final firstByte = int.tryParse(normalized.split(' ').first, radix: 16);
+    final String rxPayload;
+    final String rxNote;
+    if (firstByte == 0x3E) {
+      rxPayload = '7E 00';
+      rxNote = 'TesterPresent PositiveResponse';
+    } else if (firstByte == 0x10) {
+      rxPayload = '50 03 00 32 01 F4';
+      rxNote = 'DiagnosticSessionControl Extended (P2=50ms)';
+    } else if (firstByte == 0x22) {
+      rxPayload = '62 ${normalized.substring(2).trim()} 56 46 33 34 43 39';
+      rxNote = 'ReadDataByIdentifier PositiveResponse';
+    } else if (firstByte != null && firstByte < 0x80) {
+      final posSid = (firstByte + 0x40).toRadixString(16).toUpperCase().padLeft(2, '0');
+      rxPayload = '$posSid 00';
+      rxNote = 'PositiveResponse from ${ecu.id}';
+    } else {
+      rxPayload = '7F ${normalized.split(' ').first} 11';
+      rxNote = 'NegativeResponse (serviceNotSupported)';
+    }
+
+    _ref.read(busActivityProvider.notifier).pulseRx();
+    addFrame(
+      BusLogFrame(
+        timestamp: DateTime.now(),
+        direction: 'RX',
+        layer: 'UDS',
+        channel: rxHex,
+        payloadHex: rxPayload,
+        decodedNote: rxNote,
+      ),
+    );
+  }
+}
+
+final busLogsProvider =
+    StateNotifierProvider<BusLogsNotifier, List<BusLogFrame>>(
+  (ref) => BusLogsNotifier(ref),
+);
+
+// ---------------------------------------------------------------------------
+// BSI Telecoding (Staged Diff, Auto-Snapshot Backup & One-Click Rollback)
+// ---------------------------------------------------------------------------
+
+@immutable
+class TelecodingSnapshot {
+  final String id;
+  final DateTime createdAt;
+  final String ecuId;
+  final String note;
+  final Map<String, String> values;
+
+  const TelecodingSnapshot({
+    required this.id,
+    required this.createdAt,
+    required this.ecuId,
+    required this.note,
+    required this.values,
+  });
+}
+
+const List<TelecodingParam> _initialTelecodingParams = [
+  TelecodingParam(
+    key: 'bsi_cruise_control',
+    label: 'Cruise Control & Speed Limiter',
+    group: 'Driving Assistance',
+    currentValue: 'Absent',
+    allowedValues: ['Absent', 'Cruise Control Only', 'Cruise + Speed Limiter'],
+    rawZoneHex: '21 01 00',
+  ),
+  TelecodingParam(
+    key: 'bsi_drl',
+    label: 'Daytime Running Lights (DRL)',
+    group: 'Lighting & Visibility',
+    currentValue: 'Disabled',
+    allowedValues: ['Disabled', 'Dedicated DRL Bulbs', 'Dipped Beam DRL'],
+    rawZoneHex: '21 04 02',
+  ),
+  TelecodingParam(
+    key: 'bsi_auto_lock',
+    label: 'Automatic Door Locking (>10 km/h)',
+    group: 'Access & Security',
+    currentValue: 'Enabled',
+    allowedValues: ['Disabled', 'Enabled'],
+    rawZoneHex: '21 08 01',
+  ),
+  TelecodingParam(
+    key: 'bsi_rear_wiper_rev',
+    label: 'Rear Wiper Auto-Wipe on Reverse',
+    group: 'Lighting & Visibility',
+    currentValue: 'Enabled',
+    allowedValues: ['Disabled', 'Enabled'],
+    rawZoneHex: '21 09 01',
+  ),
+  TelecodingParam(
+    key: 'bsi_follow_me_home',
+    label: 'Follow-Me-Home Headlights',
+    group: 'Lighting & Visibility',
+    currentValue: '30 seconds',
+    allowedValues: ['Disabled', '15 seconds', '30 seconds', '60 seconds'],
+    rawZoneHex: '21 0C 1E',
+  ),
+  TelecodingParam(
+    key: 'bsi_rd4_aux1',
+    label: 'RD4 AUX1 Audio Input',
+    group: 'Infotainment',
+    currentValue: 'Deactivated',
+    allowedValues: ['Deactivated', 'Classic AUX', 'External Mute'],
+    rawZoneHex: '21 15 00',
+  ),
+  TelecodingParam(
+    key: 'bsi_bsr_trailer',
+    label: 'Trailer Fusebox (BSR) Present',
+    group: 'Accessories',
+    currentValue: 'Absent',
+    allowedValues: ['Absent', 'Present'],
+    rawZoneHex: '21 19 00',
+  ),
+];
+
+final telecodingSnapshotsProvider = StateProvider<List<TelecodingSnapshot>>(
+  (ref) => [
+    TelecodingSnapshot(
+      id: 'snap_initial',
+      createdAt: DateTime(2026, 12, 14, 15, 20),
+      ecuId: 'BSI2004',
+      note: 'Factory Baseline Backup (Zone 2100)',
+      values: {
+        for (final p in _initialTelecodingParams) p.key: p.currentValue,
+      },
+    ),
+  ],
+);
+
+class TelecodingNotifier extends StateNotifier<List<TelecodingParam>> {
+  final Ref _ref;
+
+  TelecodingNotifier(this._ref) : super(_initialTelecodingParams);
+
+  void stageValue(String key, String value) {
+    state = [
+      for (final p in state)
+        if (p.key == key)
+          p.copyWith(
+            stagedValue: value == p.currentValue ? null : value,
+            clearStaged: value == p.currentValue,
+          )
+        else
+          p,
+    ];
+  }
+
+  void discardChanges() {
+    state = [for (final p in state) p.copyWith(clearStaged: true)];
+  }
+
+  Future<bool> writeStagedChanges() async {
+    final dirty = state.where((p) => p.isDirty).toList();
+    if (dirty.isEmpty) return false;
+
+    // Mandatory pre-write snapshot backup
+    final backup = TelecodingSnapshot(
+      id: 'snap_${DateTime.now().millisecondsSinceEpoch}',
+      createdAt: DateTime.now(),
+      ecuId: 'BSI2004',
+      note: 'Auto-backup before writing ${dirty.length} parameter(s)',
+      values: {for (final p in state) p.key: p.currentValue},
+    );
+    final prevSnapshots = _ref.read(telecodingSnapshotsProvider);
+    _ref.read(telecodingSnapshotsProvider.notifier).state = [
+      backup,
+      ...prevSnapshots,
+    ];
+
+    _ref.read(busActivityProvider.notifier).pulseTx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x752',
+            payloadHex: '3B C0 ${dirty.first.rawZoneHex}',
+            decodedNote:
+                'WriteDataByLocalId (BSI2004 Telecoding · ${dirty.length} param)',
+          ),
+        );
+
+    await Future<void>.delayed(const Duration(milliseconds: 240));
+    if (!mounted) return false;
+
+    _ref.read(busActivityProvider.notifier).pulseRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'RX',
+            layer: 'KWP',
+            channel: '0x652',
+            payloadHex: '7B C0',
+            decodedNote: 'Telecoding Write OK · Backup ${backup.id} saved',
+          ),
+        );
+
+    state = [
+      for (final p in state)
+        if (p.isDirty)
+          p.copyWith(currentValue: p.stagedValue, clearStaged: true)
+        else
+          p,
+    ];
+    return true;
+  }
+
+  Future<bool> rollbackToSnapshot(TelecodingSnapshot snapshot) async {
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x752',
+            payloadHex: '3B C0 52 4F 4C 4C',
+            decodedNote: 'Rollback BSI2004 to ${snapshot.note}',
+          ),
+        );
+
+    await Future<void>.delayed(const Duration(milliseconds: 180));
+    if (!mounted) return false;
+
+    state = [
+      for (final p in state)
+        p.copyWith(
+          currentValue: snapshot.values[p.key] ?? p.currentValue,
+          clearStaged: true,
+        ),
+    ];
+    return true;
+  }
+
+  Future<bool> rollbackLastSnapshot() async {
+    final snaps = _ref.read(telecodingSnapshotsProvider);
+    if (snaps.isEmpty) return false;
+    return rollbackToSnapshot(snaps.first);
+  }
+}
+
+final telecodingParamsProvider =
+    StateNotifierProvider<TelecodingNotifier, List<TelecodingParam>>(
+  (ref) => TelecodingNotifier(ref),
+);
+
+// ---------------------------------------------------------------------------
+// DPF / FAP & Eolys Command Center State
+// ---------------------------------------------------------------------------
+
+class DpfStatusNotifier extends StateNotifier<DpfStatus> {
+  final Ref _ref;
+  Timer? _regenTimer;
+
+  DpfStatusNotifier(this._ref)
+      : super(
+          const DpfStatus(
+            sootMassGrams: 24.8,
+            sootLoadPercent: 62.0,
+            diffPressureMbar: 38.5,
+            exhaustTempC: 312.0,
+            eolysRemainingMl: 640.0,
+            eolysCapacityMl: 1100.0,
+            avgRegenDistanceKm: 485,
+            kmSinceLastRegen: 412,
+            regenActive: false,
+          ),
+        );
+
+  void startForcedRegen() {
+    if (state.regenActive) return;
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x6A8',
+            payloadHex: '31 B4 01',
+            decodedNote: 'StartRoutine: Forced Stationary DPF Regeneration',
+          ),
+        );
+
+    state = DpfStatus(
+      sootMassGrams: state.sootMassGrams,
+      sootLoadPercent: state.sootLoadPercent,
+      diffPressureMbar: state.diffPressureMbar,
+      exhaustTempC: 585.0,
+      eolysRemainingMl: state.eolysRemainingMl,
+      eolysCapacityMl: state.eolysCapacityMl,
+      avgRegenDistanceKm: state.avgRegenDistanceKm,
+      kmSinceLastRegen: state.kmSinceLastRegen,
+      regenActive: true,
+    );
+
+    _regenTimer?.cancel();
+    _regenTimer = Timer.periodic(const Duration(seconds: 1), (_) {
+      if (!mounted) return;
+      final nextSoot = math.max(1.2, state.sootMassGrams - 1.4);
+      final nextLoad = ((nextSoot / 40.0) * 100).clamp(3.0, 100.0);
+      final nextDiff = math.max(8.0, state.diffPressureMbar - 1.8);
+      final finished = nextSoot <= 1.5;
+
+      state = DpfStatus(
+        sootMassGrams: double.parse(nextSoot.toStringAsFixed(1)),
+        sootLoadPercent: double.parse(nextLoad.toStringAsFixed(1)),
+        diffPressureMbar: double.parse(nextDiff.toStringAsFixed(1)),
+        exhaustTempC: finished ? 320.0 : 618.0,
+        eolysRemainingMl: state.eolysRemainingMl,
+        eolysCapacityMl: state.eolysCapacityMl,
+        avgRegenDistanceKm: state.avgRegenDistanceKm,
+        kmSinceLastRegen: finished ? 0 : state.kmSinceLastRegen,
+        regenActive: !finished,
+      );
+
+      if (finished) {
+        _regenTimer?.cancel();
+      }
+    });
+  }
+
+  void stopRegen() {
+    _regenTimer?.cancel();
+    if (!state.regenActive) return;
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x6A8',
+            payloadHex: '31 B4 02',
+            decodedNote: 'StopRoutine: Safe Abort DPF Regeneration',
+          ),
+        );
+
+    state = DpfStatus(
+      sootMassGrams: state.sootMassGrams,
+      sootLoadPercent: state.sootLoadPercent,
+      diffPressureMbar: state.diffPressureMbar,
+      exhaustTempC: 315.0,
+      eolysRemainingMl: state.eolysRemainingMl,
+      eolysCapacityMl: state.eolysCapacityMl,
+      avgRegenDistanceKm: state.avgRegenDistanceKm,
+      kmSinceLastRegen: state.kmSinceLastRegen,
+      regenActive: false,
+    );
+  }
+
+  void resetEolysCounter() {
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x6B0',
+            payloadHex: '31 A2 01',
+            decodedNote: 'Reset Eolys Additive Reservoir Counter (ADDGO3)',
+          ),
+        );
+    state = DpfStatus(
+      sootMassGrams: state.sootMassGrams,
+      sootLoadPercent: state.sootLoadPercent,
+      diffPressureMbar: state.diffPressureMbar,
+      exhaustTempC: state.exhaustTempC,
+      eolysRemainingMl: state.eolysCapacityMl,
+      eolysCapacityMl: state.eolysCapacityMl,
+      avgRegenDistanceKm: state.avgRegenDistanceKm,
+      kmSinceLastRegen: state.kmSinceLastRegen,
+      regenActive: state.regenActive,
+    );
+  }
+
+  void resetDpfReplaced() {
+    _ref.read(busActivityProvider.notifier).pulseTxRx();
+    _ref.read(busLogsProvider.notifier).addFrame(
+          BusLogFrame(
+            timestamp: DateTime.now(),
+            direction: 'TX',
+            layer: 'KWP',
+            channel: '0x6A8',
+            payloadHex: '31 B8 01',
+            decodedNote: 'Reset Particle Filter Replacement Counter (EDC16C34)',
+          ),
+        );
+    state = DpfStatus(
+      sootMassGrams: 0.0,
+      sootLoadPercent: 0.0,
+      diffPressureMbar: 7.5,
+      exhaustTempC: state.exhaustTempC,
+      eolysRemainingMl: state.eolysRemainingMl,
+      eolysCapacityMl: state.eolysCapacityMl,
+      avgRegenDistanceKm: state.avgRegenDistanceKm,
+      kmSinceLastRegen: 0,
+      regenActive: false,
+    );
+  }
+
+  @override
+  void dispose() {
+    _regenTimer?.cancel();
+    super.dispose();
+  }
+}
+
+final dpfStatusProvider =
+    StateNotifierProvider<DpfStatusNotifier, DpfStatus>(
+  (ref) => DpfStatusNotifier(ref),
+);

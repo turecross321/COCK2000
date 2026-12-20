@@ -1,0 +1,13 @@
+[package]
+name = "pp2000-data"
+version.workspace = true
+edition.workspace = true
+
+[dependencies]
+encoding_rs.workspace = true
+hex.workspace = true
+quick-xml.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
