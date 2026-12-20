@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-import '../features/ai_copilot/ai_copilot_screen.dart';
 import '../features/bus_monitor/bus_monitor_drawer.dart';
 import '../features/connection/adapter_hub_screen.dart';
 import '../features/dpf_center/dpf_command_center.dart';
@@ -30,7 +29,6 @@ class _AppShellState extends ConsumerState<AppShell> {
       AppDestination.globalTest => const GlobalTestScreen(),
       AppDestination.ecuWorkspace => const EcuWorkspaceScreen(),
       AppDestination.dpfCenter => const DpfCommandCenterScreen(),
-      AppDestination.aiCopilot => const AiCopilotScreen(),
     };
   }
 
@@ -168,7 +166,6 @@ class _TopDrilldownBar extends ConsumerWidget {
     final selectedEcu = ref.watch(selectedEcuProvider);
     final themeMode = ref.watch(themeModeProvider);
     final isDark = themeMode == ThemeMode.dark;
-    final linkedAi = ref.watch(linkedAiAccountProvider);
 
     final hasAdapter = adapter != null;
     final vColor = voltage == null
@@ -264,14 +261,6 @@ class _TopDrilldownBar extends ConsumerWidget {
                 onTap: () {},
               ),
             ],
-            if (destination == AppDestination.aiCopilot) ...[
-              _BreadcrumbSep(color: c.statusMuted),
-              _BreadcrumbLink(
-                label: 'AI Co-Pilot',
-                active: true,
-                onTap: () {},
-              ),
-            ],
           ],
 
           const Spacer(),
@@ -327,50 +316,6 @@ class _TopDrilldownBar extends ConsumerWidget {
           ),
 
           const SizedBox(width: 4),
-
-          InkWell(
-            borderRadius: BorderRadius.circular(7),
-            onTap: () => go(
-              destination == AppDestination.aiCopilot
-                  ? AppDestination.garage
-                  : AppDestination.aiCopilot,
-            ),
-            child: Container(
-              padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
-              decoration: BoxDecoration(
-                color: destination == AppDestination.aiCopilot
-                    ? c.surfaceInset
-                    : Colors.transparent,
-                borderRadius: BorderRadius.circular(7),
-              ),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Icon(
-                    Icons.auto_awesome_outlined,
-                    size: 16,
-                    color: linkedAi != null ||
-                            destination == AppDestination.aiCopilot
-                        ? c.accentCobalt
-                        : c.textSecondary,
-                  ),
-                  if (!compact) ...[
-                    const SizedBox(width: 6),
-                    Text(
-                      linkedAi != null ? linkedAi.shortLabel : 'AI',
-                      style: TextStyle(
-                        fontSize: 12.5,
-                        fontWeight: FontWeight.w500,
-                        color: linkedAi != null
-                            ? c.textPrimary
-                            : c.textSecondary,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
 
           IconButton(
             tooltip: 'Bus Monitor',

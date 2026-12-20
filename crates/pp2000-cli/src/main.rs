@@ -66,6 +66,22 @@ enum Commands {
         #[arg(long = "did")]
         dids: Vec<String>,
     },
+    /// Decode a PSA DAM / OPR / RPO production date & factory code (e.g. 1132089)
+    Dam {
+        /// 5-digit OPR or 7-character DAM code (e.g. 11320 or 1132089)
+        code: String,
+    },
+    /// Run a Global Test and correlate cross-ECU DTCs to identify root-cause failures
+    Correlate,
+    /// Send a raw UDS / KWP2000 hex request to an ECU and print the response
+    Raw {
+        /// Target ECU ID/name (e.g. ECM_UDS, BSI) or TX:RX hex (e.g. 7E0:7E8)
+        #[arg(long)]
+        ecu: String,
+        /// Request bytes in hex (e.g. "22F190" or "22 F1 90")
+        #[arg(long)]
+        hex: String,
+    },
     /// Run a complete end-to-end diagnostic walkthrough against the built-in Mock PSA Vehicle
     Demo,
 }
@@ -157,6 +173,15 @@ async fn main() -> Result<()> {
             let pack = load_data_pack(cli.pack.as_deref())?;
             let mut ch = open_adapter(&cli.adapter).await?;
             cmd_live(&mut *ch, &pack, &ecu, &dids, cli.json).await
+        }
+        Commands::Dam { code } => cmd_dam(&code, cli.json),
+        Commands::Correlate => {
+            let mut ch = open_adapter(&cli.adapter).await?;
+            cmd_correlate(&mut *ch, cli.json).await
+        }
+        Commands::Raw { ecu, hex } => {
+            let mut ch = open_adapter(&cli.adapter).await?;
+            cmd_raw(&mut *ch, &ecu, &hex, cli.json).await
         }
         Commands::Demo => {
             let pack = load_data_pack(cli.pack.as_deref())?;
@@ -944,5 +969,103 @@ async fn cmd_demo(pack: &DataPack, json_out: bool) -> Result<()> {
     println!();
     println!("Demo complete! All 6 diagnostic stages succeeded.");
 
+    Ok(())
+}
+
+fn cmd_dam(code: &str, json_out: bool) -> Result<()> {
+    let info = pp2000_core::decode_dam(code)
+        .map_err(|e| anyhow::anyhow!("invalid DAM/OPR code '{code}': {e}"))?;
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&info)?);
+    } else {
+        println!("=== PSA DAM / OPR Decode ({code}) ===");
+        println!("OPR Number:   {}", info.opr);
+        println!("Build Date:   {:04}-{:02}-{:02}", info.year, info.month, info.day);
+        if let Some(ref fc) = info.factory_code {
+            println!(
+                "Factory:      {} ({})",
+                fc,
+                info.factory_name.as_deref().unwrap_or("Unknown")
+            );
+        }
+    }
+    Ok(())
+}
+
+async fn cmd_correlate(ch: &mut dyn DiagnosticChannel, json_out: bool) -> Result<()> {
+    let targets = psa_can_catalog();
+    let results = run_global_test(ch, &targets).await;
+    let report = pp2000_core::correlate_global_test(&results);
+    if json_out {
+        println!("{}", serde_json::to_string_pretty(&report)?);
+    } else {
+        println!("=== Cross-ECU DTC Correlation ===");
+        println!("{}", report.summary);
+        if !report.root_causes.is_empty() {
+            println!("\nPrimary / Root-Cause Faults:");
+            for rc in &report.root_causes {
+                println!(
+                    "  [{}] {} — {:?} ({} cascaded)",
+                    rc.ecu_id, rc.dtc.code, rc.category, rc.cascaded_count
+                );
+            }
+        }
+        if !report.cascaded_symptoms.is_empty() {
+            println!("\nCascaded Network Symptoms:");
+            for cs in &report.cascaded_symptoms {
+                println!(
+                    "  [{}] {} -> likely caused by [{}] {} ({})",
+                    cs.ecu_id, cs.dtc.code, cs.root_cause_ecu_id, cs.root_cause_code, cs.reason
+                );
+            }
+        }
+    }
+    Ok(())
+}
+
+async fn cmd_raw(
+    ch: &mut dyn DiagnosticChannel,
+    ecu_spec: &str,
+    hex_req: &str,
+    json_out: bool,
+) -> Result<()> {
+    let target = resolve_ecu_target(ecu_spec)?;
+    let clean_hex: String = hex_req.chars().filter(|c| !c.is_whitespace()).collect();
+    let req_bytes = hex::decode(&clean_hex)
+        .with_context(|| format!("invalid hex payload: '{hex_req}'"))?;
+    if req_bytes.is_empty() {
+        return Err(anyhow::anyhow!("request hex payload cannot be empty"));
+    }
+
+    ch.open_bus(target.bus_config()).await?;
+    let resp = ch.transceive(&req_bytes, Duration::from_secs(3)).await?;
+    let _ = ch.close_bus().await;
+
+    let req_hex = hex::encode_upper(&req_bytes);
+    let resp_hex = hex::encode_upper(&resp);
+    let ascii: String = resp
+        .iter()
+        .map(|&b| if (0x20..=0x7E).contains(&b) { b as char } else { '.' })
+        .collect();
+
+    if json_out {
+        let out = serde_json::json!({
+            "ecu": target.id,
+            "tx_id": format!("0x{:03X}", target.tx_id),
+            "rx_id": format!("0x{:03X}", target.rx_id),
+            "request_hex": req_hex,
+            "response_hex": resp_hex,
+            "response_ascii": ascii,
+        });
+        println!("{}", serde_json::to_string_pretty(&out)?);
+    } else {
+        println!(
+            "ECU: {} ({:03X}/{:03X})",
+            target.id, target.tx_id, target.rx_id
+        );
+        println!("TX:  {req_hex}");
+        println!("RX:  {resp_hex}");
+        println!("ASC: {ascii}");
+    }
     Ok(())
 }

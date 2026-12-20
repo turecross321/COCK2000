@@ -489,6 +489,7 @@ dependencies = [
  "anyhow",
  "clap",
  "hex",
+ "pp2000-core",
  "pp2000-data",
  "pp2000-hal",
  "pp2000-proto",

@@ -10,18 +10,23 @@ A native, cross-platform (**Linux, Windows, Android, iOS**) diagnostic platform 
 - **Full PSA Protocol Stack**: ISO-TP (standard & PSA unpadded variable DLC), UDS (ISO 14229), PSA KWP2000-on-CAN (`0x6xx`/`0x7xx`), K-Line, and 13-ECU Global Test scanner.
 - **Original DiagBox Assets & Data Pack**: Offline importer (`pp2000-importer`) compiles `.DU8`/`.DBZ` dictionaries, IPSA `.s` / `Decode32` diagnostic trees, VAN gateways, and protocols into a single SQLite `pp2000.pack`, with all original DiagBox car artwork preserved in `app/assets/vehicles/`.
 - **Modern Workshop UI**: Dual Garage Dark & Daylight High-Contrast themes, 4-form-factor responsive layout, interactive PSA Bus Topology, 60/120fps Oscilloscope, DPF/FAP & Eolys Command Center, Diff-based Telecoding with Rollback, and PSA DAM/OPR/RPO Decoder.
-- **AI Assistant Control (MCP)**: Embedded Model Context Protocol server (`pp2000-mcp`) over `stdio` or local HTTP with a **3-Tier Automotive Safety Gate** (auto read-only, snapshot-guarded clears, and human-in-the-loop + `>= 12.0 V` battery interlock for writes/actuators).
+- **Scriptable CLI & Coding-Agent Friendly**: Full `pp2000-cli` with `--json` output (plus standalone `pp2000-mcp` server) so Claude Code, Codex, Cursor, or shell scripts can run scans, read DTCs, decode DAM/OPR codes, and inspect live PIDs directly from the terminal.
 
 ## Quick Start
 ```bash
 # Run full Rust test suite (8 crates)
 cargo test --workspace
 
-# Run end-to-end diagnostic demo with the imported VM pack
+# CLI diagnostic commands (add --json for machine-readable / AI-agent output)
+cargo run -p pp2000-cli -- --adapter mock adapters
+cargo run -p pp2000-cli -- --adapter mock --pack data/pp2000.pack vin --json
+cargo run -p pp2000-cli -- --adapter mock --pack data/pp2000.pack scan --json
+cargo run -p pp2000-cli -- --adapter mock --pack data/pp2000.pack dtc read --ecu ECM_UDS --json
+cargo run -p pp2000-cli -- --adapter mock --pack data/pp2000.pack live --ecu ECM_UDS --json
 cargo run -p pp2000-cli -- --pack data/pp2000.pack demo
 
-# Start the AI MCP server (stdio or local HTTP)
-cargo run -p pp2000-mcp -- --adapter mock --pack data/pp2000.pack --http 127.0.0.1:7337 --token my-secret
+# Optional standalone MCP server for Claude Code / Codex / Cursor
+cargo run -p pp2000-mcp -- --adapter mock --pack data/pp2000.pack
 
 # Run Flutter UI tests
 cd app && flutter test
