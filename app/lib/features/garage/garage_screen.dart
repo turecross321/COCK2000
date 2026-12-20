@@ -167,15 +167,6 @@ class GarageScreen extends ConsumerWidget {
                             ref.read(activeDestinationProvider.notifier).state =
                                 AppDestination.globalTest;
                           },
-                          onScan: () {
-                            ref.read(activeGarageVehicleProvider.notifier).state =
-                                v;
-                            ref.read(activeDestinationProvider.notifier).state =
-                                AppDestination.globalTest;
-                            ref
-                                .read(ecuNodesProvider.notifier)
-                                .startGlobalTest();
-                          },
                           onRemove: () {
                             ref
                                 .read(garageVehiclesProvider.notifier)
@@ -196,14 +187,12 @@ class _GarageCarCard extends StatefulWidget {
   final GarageVehicle vehicle;
   final bool selected;
   final VoidCallback onSelect;
-  final VoidCallback onScan;
   final VoidCallback onRemove;
 
   const _GarageCarCard({
     required this.vehicle,
     required this.selected,
     required this.onSelect,
-    required this.onScan,
     required this.onRemove,
   });
 
@@ -288,29 +277,17 @@ class _GarageCarCardState extends State<_GarageCarCard> {
                   ),
                 ),
 
-                // Top-right quick actions
-                Positioned(
-                  top: 8,
-                  right: 8,
-                  child: Row(
-                    mainAxisSize: MainAxisSize.min,
-                    children: [
-                      if (_hovered || widget.selected) ...[
-                        _OverlayIconButton(
-                          tooltip: 'Scan vehicle',
-                          icon: Icons.radar_rounded,
-                          onPressed: widget.onScan,
-                        ),
-                        const SizedBox(width: 6),
-                        _OverlayIconButton(
-                          tooltip: 'Remove from garage',
-                          icon: Icons.close_rounded,
-                          onPressed: widget.onRemove,
-                        ),
-                      ],
-                    ],
+                // Top-right remove button on hover
+                if (_hovered)
+                  Positioned(
+                    top: 8,
+                    right: 8,
+                    child: _OverlayIconButton(
+                      tooltip: 'Remove from garage',
+                      icon: Icons.close_rounded,
+                      onPressed: widget.onRemove,
+                    ),
                   ),
-                ),
 
                 // Bottom info overlay
                 Positioned(

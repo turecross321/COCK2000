@@ -234,7 +234,7 @@ class SessionRecorderNotifier extends StateNotifier<SessionRecordingState> {
 
     final exportedAt = DateTime.now();
     final jsonPayload = {
-      'format': 'cock2000-ai-diagnostic-bundle/v1',
+      'format': 'cock2000-diagnostic-session/v1',
       'exported_at': exportedAt.toIso8601String(),
       'duration_seconds': snapshot.elapsed.inMilliseconds / 1000.0,
       'problem_description': problemNote.trim(),

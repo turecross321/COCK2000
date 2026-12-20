@@ -1,3 +1,6 @@
+import 'dart:io' show File, Platform, Process, ProcessStartMode;
+
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -353,7 +356,7 @@ class _TopDrilldownBar extends ConsumerWidget {
           ] else
             Tooltip(
               message:
-                  'Record live sensors, faults & bus traffic into an AI-ready file',
+                  'Record live sensors, faults & bus traffic into a diagnostic report',
               child: InkWell(
                 borderRadius: BorderRadius.circular(8),
                 onTap: () => _confirmAndStartRecording(context, ref),
@@ -808,7 +811,7 @@ Future<void> _stopAndShowExportDialog(
     builder: (ctx) {
       final c = ctx.workshopColors;
       return AlertDialog(
-        title: const Text('Diagnostic Bundle Saved'),
+        title: const Text('Recording Saved'),
         content: SizedBox(
           width: 480,
           child: Column(
@@ -832,7 +835,7 @@ Future<void> _stopAndShowExportDialog(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Full JSON (give to Claude Code / AI):',
+                      'Full JSON Data:',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: c.textSecondary,
@@ -845,7 +848,7 @@ Future<void> _stopAndShowExportDialog(
                     ),
                     const SizedBox(height: 10),
                     Text(
-                      'Readable Markdown Summary:',
+                      'Readable Markdown Report:',
                       style: TextStyle(
                         fontSize: 11.5,
                         color: c.textSecondary,
@@ -863,23 +866,19 @@ Future<void> _stopAndShowExportDialog(
           ),
         ),
         actions: [
-          TextButton(
-            onPressed: () {
-              Clipboard.setData(ClipboardData(text: bundle.jsonPath));
-              ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Copied JSON file path')),
-              );
-            },
-            child: const Text('Copy JSON Path'),
+          TextButton.icon(
+            onPressed: () => _openFolderInFileManager(bundle.jsonPath),
+            icon: const Icon(Icons.folder_open_rounded, size: 16),
+            label: const Text('Open Folder'),
           ),
           TextButton(
             onPressed: () {
               Clipboard.setData(ClipboardData(text: bundle.markdownContent));
               ScaffoldMessenger.of(ctx).showSnackBar(
-                const SnackBar(content: Text('Copied Markdown summary')),
+                const SnackBar(content: Text('Copied report summary')),
               );
             },
-            child: const Text('Copy AI Summary'),
+            child: const Text('Copy Summary'),
           ),
           FilledButton(
             onPressed: () => Navigator.of(ctx).pop(),
@@ -889,6 +888,22 @@ Future<void> _stopAndShowExportDialog(
       );
     },
   );
+}
+
+Future<void> _openFolderInFileManager(String filePath) async {
+  if (kIsWeb) return;
+  final dirPath = File(filePath).parent.path;
+  try {
+    if (Platform.isLinux) {
+      await Process.start('xdg-open', [dirPath],
+          mode: ProcessStartMode.detached);
+    } else if (Platform.isMacOS) {
+      await Process.start('open', [dirPath], mode: ProcessStartMode.detached);
+    } else if (Platform.isWindows) {
+      await Process.start('explorer', [dirPath],
+          mode: ProcessStartMode.detached);
+    }
+  } catch (_) {}
 }
 
 class _BreadcrumbSep extends StatelessWidget {
