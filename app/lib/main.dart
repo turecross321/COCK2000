@@ -5,6 +5,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import 'app.dart';
+import 'services/cli_control_server.dart';
 import 'state/diagnostic_state.dart';
 
 /// Compile-time flag for mobile builds:
@@ -35,15 +36,57 @@ bool _resolveFakeDataFlag(List<String> args) {
   return false;
 }
 
-void main(List<String> args) {
+/// Returns the local CLI-control HTTP port when started with `--cli-control`,
+/// `--control-port <port>`, or `COCK2000_CLI_CONTROL=1`.
+int? _resolveCliControlPort(List<String> args) {
+  int? port;
+  for (var i = 0; i < args.length; i++) {
+    final arg = args[i].trim().toLowerCase();
+    if (arg == '--cli-control' || arg == '--remote-control') {
+      port ??= 7338;
+    } else if (arg == '--control-port' && i + 1 < args.length) {
+      port = int.tryParse(args[i + 1]) ?? 7338;
+    } else if (arg.startsWith('--control-port=')) {
+      port = int.tryParse(arg.substring('--control-port='.length)) ?? 7338;
+    }
+  }
+  if (port == null && !kIsWeb) {
+    final envVal = Platform.environment['COCK2000_CLI_CONTROL']?.toLowerCase();
+    if (envVal == '1' || envVal == 'true' || envVal == 'yes') {
+      port = int.tryParse(Platform.environment['COCK2000_CONTROL_PORT'] ?? '') ??
+          7338;
+    }
+  }
+  return port;
+}
+
+Future<void> main(List<String> args) async {
   WidgetsFlutterBinding.ensureInitialized();
   final fakeData = _resolveFakeDataFlag(args);
+  final requestedPort = _resolveCliControlPort(args);
+
+  final container = ProviderContainer(
+    overrides: [
+      fakeDataModeProvider.overrideWith((ref) => fakeData),
+    ],
+  );
+
+  if (requestedPort != null) {
+    try {
+      final server = CliControlServer(
+        container: container,
+        port: requestedPort,
+      );
+      final boundPort = await server.start();
+      container.read(cliControlPortProvider.notifier).state = boundPort;
+    } catch (_) {
+      // Port busy — still boot the UI cleanly
+    }
+  }
 
   runApp(
-    ProviderScope(
-      overrides: [
-        fakeDataModeProvider.overrideWith((ref) => fakeData),
-      ],
+    UncontrolledProviderScope(
+      container: container,
       child: const Pp2000App(),
     ),
   );

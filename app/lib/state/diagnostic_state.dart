@@ -26,6 +26,9 @@ enum AppDestination {
 /// telecoding history, and an AI Tier-2 approval proposal.
 final fakeDataModeProvider = StateProvider<bool>((ref) => false);
 
+/// Non-null when the app is launched with `--cli-control` (loopback HTTP port).
+final cliControlPortProvider = StateProvider<int?>((ref) => null);
+
 final activeDestinationProvider = StateProvider<AppDestination>((ref) {
   final fakeData = ref.read(fakeDataModeProvider);
   return fakeData ? AppDestination.garage : AppDestination.adapterHub;

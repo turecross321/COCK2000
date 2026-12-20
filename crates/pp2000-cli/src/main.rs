@@ -38,6 +38,10 @@ struct Cli {
     #[arg(long, global = true)]
     json: bool,
 
+    /// Control a live COCK2000 GUI launched with `--cli-control` (default: 127.0.0.1:7338)
+    #[arg(long, global = true, num_args = 0..=1, default_missing_value = "127.0.0.1:7338")]
+    ui: Option<String>,
+
     #[command(subcommand)]
     command: Commands,
 }
@@ -145,6 +149,10 @@ async fn main() -> Result<()> {
         .init();
 
     let cli = Cli::parse();
+
+    if let Some(ref ui_addr) = cli.ui {
+        return dispatch_to_ui(ui_addr, &cli.command, cli.json).await;
+    }
 
     match cli.command {
         Commands::Adapters => cmd_adapters(cli.json),
@@ -1067,5 +1075,91 @@ async fn cmd_raw(
         println!("RX:  {resp_hex}");
         println!("ASC: {ascii}");
     }
+    Ok(())
+}
+
+async fn ui_http_request(
+    addr: &str,
+    method: &str,
+    path: &str,
+    body: Option<&serde_json::Value>,
+) -> Result<serde_json::Value> {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let host_port = addr
+        .trim()
+        .trim_start_matches("http://")
+        .trim_start_matches("https://")
+        .trim_end_matches('/');
+
+    let mut stream = tokio::net::TcpStream::connect(host_port)
+        .await
+        .with_context(|| {
+            format!(
+                "could not connect to COCK2000 UI at {host_port} (launch GUI with --cli-control)"
+            )
+        })?;
+
+    let payload = body.map(|b| b.to_string()).unwrap_or_default();
+    let req = format!(
+        "{method} {path} HTTP/1.1\r\nHost: {host_port}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{payload}",
+        payload.len()
+    );
+    stream.write_all(req.as_bytes()).await?;
+
+    let mut raw = Vec::new();
+    stream.read_to_end(&mut raw).await?;
+    let text = String::from_utf8_lossy(&raw);
+    let body_part = text
+        .split_once("\r\n\r\n")
+        .map(|(_, b)| b)
+        .unwrap_or(&text)
+        .trim();
+    let parsed: serde_json::Value = serde_json::from_str(body_part)
+        .with_context(|| format!("invalid JSON from UI control server: {body_part}"))?;
+    Ok(parsed)
+}
+
+async fn dispatch_to_ui(addr: &str, command: &Commands, _json_out: bool) -> Result<()> {
+    let resp = match command {
+        Commands::Info | Commands::Adapters => ui_http_request(addr, "GET", "/status", None).await?,
+        Commands::Vin => ui_http_request(addr, "GET", "/vin", None).await?,
+        Commands::Scan | Commands::Correlate => {
+            ui_http_request(addr, "POST", "/scan", Some(&serde_json::json!({}))).await?
+        }
+        Commands::Dtc { action } => match action {
+            DtcAction::Read { ecu } => {
+                ui_http_request(addr, "POST", "/dtc/read", Some(&serde_json::json!({ "ecu": ecu })))
+                    .await?
+            }
+            DtcAction::Clear { ecu } => {
+                ui_http_request(
+                    addr,
+                    "POST",
+                    "/dtc/clear",
+                    Some(&serde_json::json!({ "ecu": ecu })),
+                )
+                .await?
+            }
+        },
+        Commands::Live { ecu, .. } => {
+            ui_http_request(addr, "POST", "/live", Some(&serde_json::json!({ "ecu": ecu }))).await?
+        }
+        Commands::Raw { ecu, hex } => {
+            ui_http_request(
+                addr,
+                "POST",
+                "/raw",
+                Some(&serde_json::json!({ "ecu": ecu, "hex": hex })),
+            )
+            .await?
+        }
+        Commands::Dam { code } => return cmd_dam(code, true),
+        Commands::Demo => {
+            ui_http_request(addr, "POST", "/scan", Some(&serde_json::json!({}))).await?
+        }
+    };
+
+    println!("{}", serde_json::to_string_pretty(&resp)?);
     Ok(())
 }

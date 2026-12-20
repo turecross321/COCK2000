@@ -31,9 +31,15 @@ cargo run -p pp2000-mcp -- --adapter mock --pack data/pp2000.pack
 # Run Flutter UI tests
 cd app && flutter test
 
-# Launch desktop UI with fake Peugeot 308 T7 data for UI testing
-./pp2000_app --fake-data
-# (also accepts --demo, --mock, -f, COCK2000_FAKE_DATA=1, or mobile --dart-define=FAKE_DATA=true)
+# Launch desktop UI with fake Peugeot 308 T7 data + live CLI control mode
+./pp2000_app --fake-data --cli-control
+
+# Drive the running GUI from your terminal or Claude Code and watch it happen live!
+cargo run -p pp2000-cli -- --ui scan
+cargo run -p pp2000-cli -- --ui dtc read --ecu EDC16C34
+cargo run -p pp2000-cli -- --ui live --ecu EDC16C34
+cargo run -p pp2000-cli -- --ui raw --ecu EDC16C34 --hex "22 F1 90"
+# (also accepts --demo, --mock, -f, COCK2000_FAKE_DATA=1, --control-port 7338, or mobile --dart-define=FAKE_DATA=true)
 ```
 
 ## Automated Builds (GitHub Actions)

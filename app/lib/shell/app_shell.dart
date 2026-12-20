@@ -162,6 +162,7 @@ class _TopDrilldownBar extends ConsumerWidget {
     final voltageAsync = ref.watch(batteryVoltageProvider);
     final voltage = voltageAsync.valueOrNull;
     final fakeData = ref.watch(fakeDataModeProvider);
+    final cliPort = ref.watch(cliControlPortProvider);
     final vehicle = ref.watch(activeGarageVehicleProvider);
     final selectedEcu = ref.watch(selectedEcuProvider);
     final themeMode = ref.watch(themeModeProvider);
@@ -211,6 +212,21 @@ class _TopDrilldownBar extends ConsumerWidget {
                         fontSize: 10,
                         fontWeight: FontWeight.w600,
                         color: c.statusWarn,
+                      ),
+                    ),
+                  ],
+                  if (cliPort != null) ...[
+                    const SizedBox(width: 8),
+                    Tooltip(
+                      message:
+                          'CLI control active on http://127.0.0.1:$cliPort — drive with pp2000-cli --ui',
+                      child: Text(
+                        'CLI :$cliPort',
+                        style: monoStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w600,
+                          color: c.accentCobalt,
+                        ),
                       ),
                     ),
                   ],
